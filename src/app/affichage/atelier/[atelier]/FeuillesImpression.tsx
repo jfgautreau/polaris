@@ -4,19 +4,22 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { FEUILLE_L, FEUILLE_H, ENTETE_H, PIED_H, ECART_H } from "./feuilles-impression";
 
 // Impression de l'affichage TV (2026-11-05) : UNE feuille A3 portrait par section
-// (Matin, Après-midi, Nuit), chacune remplie au mieux en largeur ET en hauteur.
+// (Matin, Après-midi, Nuit), toutes à la même échelle (celle de la plus chargée).
 //
 // Au `beforeprint` (bouton, impression automatique ou Ctrl+P), chaque
 // `.aff-zoom` est mesuré, puis mis à l'échelle par `transform: scale()` (jamais
 // `zoom`) ; `afterprint` rend l'écran TV tel quel.
-//  - Section DENSE : la largeur de mise en page est cherchée par dichotomie
-//    jusqu'au point où le tableau réduit touche À LA FOIS le bord droit et le
-//    bas (largeur page / largeur = hauteur page / hauteur). Une liste de largeurs
-//    fixes laissait une marge d'un côté ou de l'autre.
-//  - Section COURTE : jamais de mise en page plus étroite qu'une colonne de jour
-//    lisible (JOUR_MIN) — c'est ce qui hachait les noms de poste, ensuite agrandis
-//    et illisibles. L'échelle reste donc proche de 1 et ce sont les RANGÉES qui
-//    s'étirent (au plus ETIREMENT_MAX × leur hauteur) pour occuper la page.
+//  - Chaque section cherche d'abord SON échelle optimale : la largeur de mise en
+//    page est cherchée par dichotomie jusqu'au point où le tableau réduit touche À
+//    LA FOIS le bord droit et le bas. Jamais plus étroit qu'une colonne de jour
+//    lisible (JOUR_MIN).
+//  - Même mise en page sur toutes les feuilles du service (2026-12-03, décision
+//    utilisateur) : on retient la PLUS PETITE de ces échelles (la page la plus
+//    chargée) et toutes les feuilles la prennent, avec la même largeur de mise en
+//    page — même police, mêmes colonnes, même hauteur de rangée. Une page moins
+//    remplie (la Nuit) garde un blanc en bas, sans rangées étirées ni police
+//    agrandie. Toute largeur ≥ l'optimum d'une section y tient en hauteur (plus
+//    large = moins de retours à la ligne), d'où l'absence de débordement.
 
 // Petite réserve en bas : le rendu imprimé peut dépasser d'un rien la mesure
 // faite à l'écran, et la feuille coupe ce qui déborde.
@@ -24,11 +27,9 @@ const CIBLE_H = FEUILLE_H - ENTETE_H - ECART_H - PIED_H - 16;
 const NOM_W = 260; // colonne des noms (largeur fixe du tableau)
 const JOUR_MIN = 120; // colonne de jour la plus étroite admise
 const ECHELLE_MAX = 1.25;
-const ETIREMENT_MAX = 1.8;
 
-function ajusterZoom(zoom: HTMLElement) {
-  retablirZoom(zoom);
-  if (!zoom.offsetParent) return; // élément masqué : rien à mesurer
+/** Échelle optimale d'une section seule (mesure à l'écran). */
+function echelleOptimale(zoom: HTMLElement): number {
   const nJours = Math.max(1, (zoom.querySelector("thead tr")?.children.length ?? 2) - 1);
   const wMin = NOM_W + nJours * JOUR_MIN;
   const echelles = (w: number) => {
@@ -58,20 +59,21 @@ function ajusterZoom(zoom: HTMLElement) {
     }
     e = echelles(w);
   }
-  const f = Math.min(ECHELLE_MAX, e.fl, e.fh);
-  zoom.style.width = `${w}px`;
-  zoom.style.transformOrigin = "top left";
-  zoom.style.transform = `scale(${f})`;
+  zoom.style.width = "";
+  return Math.min(ECHELLE_MAX, e.fl, e.fh);
+}
 
-  // Place restante en bas : on étire les rangées de personnes (bornées).
-  const h = zoom.scrollHeight;
-  const surplus = CIBLE_H / f - h;
-  const rangees = [...zoom.querySelectorAll<HTMLTableRowElement>("tbody tr")];
-  if (surplus > 8 && rangees.length) {
-    const naturel = rangees.reduce((s, tr) => s + tr.offsetHeight, 0) || 1;
-    const k = Math.min(ETIREMENT_MAX, 1 + surplus / naturel);
-    for (const tr of rangees) tr.style.height = `${Math.floor(tr.offsetHeight * k)}px`;
-    zoom.classList.add("aff-etire");
+function ajusterFeuilles(zooms: HTMLElement[]) {
+  zooms.forEach(retablirZoom);
+  // Sections masquées (aucun élément à mesurer) : hors calcul.
+  const visibles = zooms.filter((z) => z.offsetParent);
+  if (!visibles.length) return;
+  const f = Math.min(...visibles.map(echelleOptimale));
+  const largeur = FEUILLE_L / f; // remplit la largeur de la feuille à l'échelle commune
+  for (const zoom of visibles) {
+    zoom.style.width = `${largeur}px`;
+    zoom.style.transformOrigin = "top left";
+    zoom.style.transform = `scale(${f})`;
   }
 }
 
@@ -79,8 +81,6 @@ function retablirZoom(zoom: HTMLElement) {
   zoom.style.width = "";
   zoom.style.transform = "";
   zoom.style.transformOrigin = "";
-  zoom.classList.remove("aff-etire");
-  for (const tr of zoom.querySelectorAll<HTMLTableRowElement>("tbody tr")) tr.style.height = "";
 }
 
 export default function FeuillesImpression({ children }: { children: ReactNode }) {
@@ -94,7 +94,7 @@ export default function FeuillesImpression({ children }: { children: ReactNode }
       const maintenant = new Date();
       const texte = `Édité le ${maintenant.toLocaleDateString("fr-FR")} à ${maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
       ref.current?.querySelectorAll<HTMLElement>(".aff-edition").forEach((el) => (el.textContent = texte));
-      zooms().forEach(ajusterZoom);
+      ajusterFeuilles(zooms());
     };
     const apres = () => zooms().forEach(retablirZoom);
     window.addEventListener("beforeprint", avant);
