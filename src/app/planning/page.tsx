@@ -1187,7 +1187,7 @@ export default async function PlanningPage({
                 fondActif={INTERIM_BG}
                 texteActif="#111"
               >
-                INT
+                Intérim
               </FiltrePersonnesToggle>
               <FiltrePersonnesToggle
                 param="pend"

@@ -47,7 +47,9 @@ export default function FiltrePersonnesToggle({
       style={{
         opacity: pending ? 0.5 : 1,
         transition: "opacity .1s",
-        width: 30,
+        // Largeur au contenu (libellé « Intérim »), 30 px au moins comme les boutons icône.
+        width: "auto",
+        minWidth: 30,
         height: 30,
         boxSizing: "border-box",
         flex: "none",
@@ -56,7 +58,7 @@ export default function FiltrePersonnesToggle({
         justifyContent: "center",
         // Annule le style global `button` (margin-top 18px + width 100%).
         margin: 0,
-        padding: 0,
+        padding: "0 6px",
         lineHeight: 1,
         border: "1px solid var(--border)",
         borderRadius: 8,
