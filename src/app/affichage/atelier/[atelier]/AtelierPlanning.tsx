@@ -449,6 +449,9 @@ export default async function AtelierPlanning({
       const distant = info && info.atelierId !== atelier.id;
       const h = horaireTxt(personId, r.poste_id, r.quart_code, iso, r.numero_rotation);
       const cmt = commentTxt(personId, iso);
+      // Horaire modifié à la pendule du Planning (exception du jour) : en gras.
+      const exc = excMap.get(`${personId}:${iso}`);
+      const modifie = !!(exc?.debut || exc?.fin);
       return (
         <div key={i} style={{ lineHeight: 1.2, marginBottom: i < rows.length - 1 ? 6 : 0 }}>
           <div style={{ fontWeight: 600 }}>{info?.nom ?? "?"}</div>
@@ -457,7 +460,7 @@ export default async function AtelierPlanning({
               (Service {atelierNomById.get(info!.atelierId) ?? "?"})
             </div>
           )}
-          {h && <div style={{ color: "#1d4ed8", fontSize: 14 }}>{h}</div>}
+          {h && <div style={{ color: "#1d4ed8", fontSize: 14, fontWeight: modifie ? 800 : undefined }}>{h}</div>}
           {cmt && <div style={{ color: "#6b7280", fontStyle: "italic", fontSize: 12 }}>{cmt}</div>}
         </div>
       );
@@ -546,7 +549,7 @@ export default async function AtelierPlanning({
   const legende = (
     <>
       Légende : <span style={{ background: INTERIM_BG, padding: "0 6px" }}>Intérimaire</span>{" "}
-      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu ·{" "}
+      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu (<strong>en gras</strong> = horaire modifié) ·{" "}
       <span style={{ color: "#b45309", fontStyle: "italic" }}>(Service X)</span> = affecté à un autre service ·{" "}
       <span style={{ color: "#b91c1c" }}>Absence</span>{" "}
       · <span style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>Formation…</span> (motif affiché en clair){" "}
