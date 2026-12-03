@@ -625,7 +625,11 @@ export default async function AtelierPlanning({
                     <div style={{ fontSize: 36, fontWeight: 700 }}>{atelier.nom}</div>
                     <div style={{ fontSize: 30, fontWeight: 700, color: teinte }}>{titre}</div>
                   </div>
-                  <div style={{ textAlign: "right", fontSize: 18, color: "#6b7280" }}>{site.nom}</div>
+                  <div style={{ textAlign: "right", fontSize: 18, color: "#6b7280", lineHeight: 1.3 }}>
+                    {site.nom}
+                    {/* Date et heure d'édition, posées au moment d'imprimer (FeuillesImpression). */}
+                    <div className="aff-edition" style={{ fontSize: 15 }} />
+                  </div>
                 </div>
               </div>
               <h2 className="noprint" style={{ fontSize: 20, margin: "6px 0 8px", color: teinte }}>{titre}</h2>

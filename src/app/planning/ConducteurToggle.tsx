@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { reporterFiltresPersonnes } from "./filtres-personnes";
 import { OperateurIcon } from "@/components/icons";
 
 // Bascule « Conducteurs » : ne montre que les personnes ayant au moins une
@@ -37,6 +38,7 @@ export default function ConducteurToggle({
     if (search) p.set("search", search);
     if (vue) p.set("vue", vue);
     if (!actif) p.set("cond", "1"); // on l'active
+    reporterFiltresPersonnes(p);
     const qs = p.toString();
     start(() => router.push(qs ? `/planning?${qs}` : "/planning"));
   }

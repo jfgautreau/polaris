@@ -36,7 +36,7 @@ export default async function AffichageAtelier({
   const retourQs = new URLSearchParams();
   if (semaine && sp.retour) {
     const recu = new URLSearchParams(sp.retour);
-    for (const k of ["quart", "equipe", "vue", "search", "cond", "par"]) {
+    for (const k of ["quart", "equipe", "vue", "search", "cond", "par", "interim", "pend"]) {
       const v = recu.get(k);
       if (v) retourQs.set(k, v.slice(0, 100));
     }

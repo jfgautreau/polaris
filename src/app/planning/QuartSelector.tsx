@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { reporterFiltresPersonnes } from "./filtres-personnes";
 import SlideSwitch from "@/components/SlideSwitch";
 
 type Quart = { code: string; libelle: string };
@@ -50,6 +51,7 @@ export default function QuartSelector({
     if (search) p.set("search", search);
     if (cond) p.set("cond", "1");
     if (par) p.set("par", par);
+    reporterFiltresPersonnes(p);
     // En « Suivre l'équipe », le serveur déduit le quart de chaque semaine.
     if (vueEquipe) p.set("vue", "equipe");
     else p.set("quart", code);

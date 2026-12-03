@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { reporterFiltresPersonnes } from "./filtres-personnes";
 
 type Opt = { id: string; label: string; couleur?: string };
 
@@ -42,6 +43,7 @@ export default function PlanningFilters({
     if (search) p.set("search", search);
     if (cond) p.set("cond", "1");
     if (vue) p.set("vue", vue);
+    reporterFiltresPersonnes(p);
     const qs = p.toString();
     start(() => router.push(qs ? `/planning?${qs}` : "/planning"));
   }

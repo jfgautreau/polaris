@@ -88,7 +88,14 @@ export default function FeuillesImpression({ children }: { children: ReactNode }
 
   useEffect(() => {
     const zooms = () => [...(ref.current?.querySelectorAll<HTMLElement>(".aff-zoom") ?? [])];
-    const avant = () => zooms().forEach(ajusterZoom);
+    const avant = () => {
+      // Date et heure d'édition (2026-12-03) : l'instant de l'impression, dans
+      // l'en-tête de chaque feuille.
+      const maintenant = new Date();
+      const texte = `Édité le ${maintenant.toLocaleDateString("fr-FR")} à ${maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+      ref.current?.querySelectorAll<HTMLElement>(".aff-edition").forEach((el) => (el.textContent = texte));
+      zooms().forEach(ajusterZoom);
+    };
     const apres = () => zooms().forEach(retablirZoom);
     window.addEventListener("beforeprint", avant);
     window.addEventListener("afterprint", apres);

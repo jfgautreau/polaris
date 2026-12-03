@@ -20,7 +20,9 @@ import PlanningFilters from "./PlanningFilters";
 import AtelierFilter from "./AtelierFilter";
 import QuartSelector from "./QuartSelector";
 import ConducteurToggle from "./ConducteurToggle";
-import { TvIcon } from "@/components/icons";
+import FiltrePersonnesToggle from "./FiltrePersonnesToggle";
+import { PenduleIcon, TvIcon } from "@/components/icons";
+import { INTERIM_BG } from "@/lib/interim";
 import { texteSur } from "@/lib/couleur-texte";
 import QuartBandeau from "./QuartBandeau";
 import PlanningGrid from "./PlanningGrid";
@@ -93,7 +95,7 @@ type Motif = { id: string; code_court: string; libelle: string; couleur: string;
 export default async function PlanningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ equipe?: string; semaine?: string; quart?: string; atelier?: string; search?: string; cond?: string; vue?: string; par?: string }>;
+  searchParams: Promise<{ equipe?: string; semaine?: string; quart?: string; atelier?: string; search?: string; cond?: string; vue?: string; par?: string; interim?: string; pend?: string }>;
 }) {
   const { profile, perms } = await requireModule("planning", "read");
   // Droit "planning: write" (hors chef) : édition complète ; le chef garde son périmètre.
@@ -119,6 +121,11 @@ export default async function PlanningPage({
   // aux autres filtres (intersection) ; la recherche par nom passe outre (comme
   // pour atelier/équipe).
   const filtreConducteurs = sp.cond === "1";
+  // Filtres « personnes » (2026-12-03, cf. filtres-personnes.ts) : intérimaires
+  // (contrat `avec_agence`) ; personnes portant une pendule (horaire modifié et / ou
+  // commentaire) sur les jours affichés. Vue Par nom seulement, en intersection.
+  const filtreInterim = sp.interim === "1";
+  const filtrePendules = sp.pend === "1";
   // Vue « Par poste » (?par=poste, tasks/planning-par-poste.md) : une ligne par
   // place de poste au lieu d'une ligne par personne. Mêmes données, un seul quart
   // (pas de « Suivre l'équipe »), filtres Équipe et Conducteurs sans objet.
@@ -579,9 +586,10 @@ export default async function PlanningPage({
   const allActive = allActiveD ?? [];
   const allIds = allActive.map((p) => p.id);
 
-  // Filtre souple par atelier : on n'affiche que les personnes affectees a l'atelier
-  // choisi (best-effort : colonne atelier_id ajoutee en 0020 ; si absente -> map vide).
-  // Non bloquant : une personne reste placable sur n'importe quel poste.
+  // Filtre souple par atelier : personnes du service choisi (fiche Personnel), PLUS
+  // celles d'un autre service affectées sur un poste de ce service (quart affiché,
+  // jours visibles) — comme l'Affichage TV (2026-12-03). Calculé plus bas, une fois
+  // les placements lus (`initial`). Non bloquant : on reste placable partout.
   const persAtelier = new Map<string, string | null>();
   if (atelier && allIds.length) for (const r of allActive) persAtelier.set(r.id, r.atelier_id); // lu en vague 1
 
@@ -618,13 +626,6 @@ export default async function PlanningPage({
     // auto : equipe theorique du quart OU personne effectivement placee sur ce quart.
     return (!!eqid && equipesAuto.has(eqid)) || autoPlacedIds.has(pid);
   };
-  const displayed = allActive.filter(
-    (p) =>
-      passeEquipe(p.id, p.equipe_id) &&
-      (!atelier || persAtelier.get(p.id) === atelier) &&
-      (!filtreConducteurs || conducteurIds.has(p.id)),
-  );
-  const displayedSet = new Set(displayed.map((p) => p.id));
 
   // Une affectation sur poste n'apparait que pour le quart courant ; une absence/NT
   // vaut pour tous les quarts. Les placements historiques sans quart passent par le
@@ -862,7 +863,29 @@ export default async function PlanningPage({
     color: p.equipe_id ? equipeColor[p.equipe_id] : undefined,
     editable: canEditPlanningFull || (p.equipe_id != null && chefEquipes.has(p.equipe_id)),
   }));
-  const displayedIds = displayed.map((p) => p.id);
+  // Affectés au service filtré depuis un autre service : `initial` ne porte un
+  // poste que sur le quart affiché (matchQuart), sur les jours visibles.
+  const atelierDuPoste = new Map<string, string | null>();
+  for (const g of groupsAll) for (const p of g.postes) atelierDuPoste.set(p.id, g.atelierId);
+  const affectesAuService = new Set<string>();
+  if (atelier)
+    for (const [k, v] of Object.entries(initial))
+      if (atelierDuPoste.get(v) === atelier) affectesAuService.add(k.slice(0, k.indexOf(":")));
+  // Pendules : horaire modifié et / ou commentaire sur un jour affiché.
+  const avecPendule = new Set<string>();
+  if (filtrePendules)
+    for (const [k, e] of Object.entries(exceptions))
+      if (e.debut || e.fin || e.motif.trim()) avecPendule.add(k.slice(0, k.indexOf(":")));
+  const displayedIds = allActive
+    .filter(
+      (p) =>
+        passeEquipe(p.id, p.equipe_id) &&
+        (!atelier || persAtelier.get(p.id) === atelier || affectesAuService.has(p.id)) &&
+        (!filtreConducteurs || conducteurIds.has(p.id)) &&
+        (!filtreInterim || agenceCodesSet.has(p.type_contrat)) &&
+        (!filtrePendules || avecPendule.has(p.id)),
+    )
+    .map((p) => p.id);
 
   const mapGroup = (q: string) => (g: { ligneNom: string; ligneId: string; atelierNom: string; postes: PosteRow[] }) => ({
     ligneNom: g.ligneNom,
@@ -1012,6 +1035,8 @@ export default async function PlanningPage({
   if (atelier) extra.atelier = atelier;
   if (searchParam) extra.search = searchParam;
   if (filtreConducteurs) extra.cond = "1";
+  if (filtreInterim) extra.interim = "1";
+  if (filtrePendules) extra.pend = "1";
   if (vuePoste) extra.par = "poste";
 
   // Raccourci à droite de la recherche (TV), commun aux
@@ -1099,7 +1124,7 @@ export default async function PlanningPage({
           />
         ) : (
         <PlanningGrid
-          key={`${spEquipe}|${atelier}|${quartsSemaine.join(",")}|${centerIso}`}
+          key={`${spEquipe}|${atelier}|${quartsSemaine.join(",")}|${centerIso}|${filtreInterim ? "i" : ""}${filtrePendules ? "p" : ""}`}
           days={days}
           weekBlocks={weekBlocks}
           canPrefill={canEditPlanningFull}
@@ -1153,6 +1178,26 @@ export default async function PlanningPage({
                 search={searchParam}
                 vue={vue}
               />
+              <FiltrePersonnesToggle
+                param="interim"
+                actif={filtreInterim}
+                libelle="Filtre Intérimaires"
+                titreActif="Filtre Intérimaires actif — cliquer pour tout afficher"
+                titreInactif="N'afficher que les intérimaires (contrats avec agence)"
+                fondActif={INTERIM_BG}
+                texteActif="#111"
+              >
+                INT
+              </FiltrePersonnesToggle>
+              <FiltrePersonnesToggle
+                param="pend"
+                actif={filtrePendules}
+                libelle="Filtre Pendules"
+                titreActif="Filtre Pendules actif — cliquer pour tout afficher"
+                titreInactif="N'afficher que les personnes ayant une pendule (horaire modifié ou commentaire) sur les jours affichés"
+              >
+                <PenduleIcon size={18} />
+              </FiltrePersonnesToggle>
             </>
           }
           quartBandeau={
