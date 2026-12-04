@@ -29,6 +29,14 @@ function preparer(cadre: HTMLElement) {
     copie.classList.add("pp-clone");
     corps.insertBefore(copie, corps.tBodies[0] ?? null);
   }
+  // Chaque cellule reçoit la clé de sa colonne (classe `pc-<clé>` du <col> de même
+  // rang) : le CSS d'impression centre les colonnes courtes et règle les pastilles
+  // sans dépendre de l'ordre des colonnes (Accueil est facultative).
+  const cols = Array.from(corps.querySelectorAll<HTMLTableColElement>("colgroup > col"));
+  for (const td of corps.querySelectorAll<HTMLTableCellElement>("tbody td")) {
+    const col = cols[td.cellIndex];
+    if (col?.className) td.dataset.ppCol = col.className;
+  }
   const champs = corps.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
     "tbody input:not([type=checkbox]):not([type=radio]), tbody select",
   );
@@ -41,7 +49,11 @@ function preparer(cadre: HTMLElement) {
     const cs = getComputedStyle(el);
     td.dataset.ppTexte = texte;
     td.classList.add("pp-txt");
-    td.style.setProperty("--pp-bg", cs.backgroundColor);
+    // Fond blanc d'un champ ordinaire = pas de fond (sinon une case blanche
+    // tranche sur les lignes alternées) ; seules les pastilles colorées le gardent.
+    const bg = cs.backgroundColor;
+    const neutre = bg === "rgb(255, 255, 255)" || bg === "rgba(0, 0, 0, 0)" || bg === "transparent";
+    td.style.setProperty("--pp-bg", neutre ? "transparent" : bg);
     td.style.setProperty("--pp-fg", cs.color);
     td.style.setProperty("--pp-fw", cs.fontWeight);
   }
@@ -52,6 +64,7 @@ function preparer(cadre: HTMLElement) {
 
 function defaire(cadre: HTMLElement) {
   cadre.querySelectorAll(".pp-clone").forEach((e) => e.remove());
+  for (const td of cadre.querySelectorAll<HTMLElement>("td[data-pp-col]")) delete td.dataset.ppCol;
   for (const td of cadre.querySelectorAll<HTMLElement>("td.pp-txt")) {
     delete td.dataset.ppTexte;
     td.classList.remove("pp-txt");

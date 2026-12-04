@@ -150,6 +150,7 @@ function BoutonAbsences({ row, onOpen }: { row: Row; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       title={titre}
+      data-depart={etat}
       style={{
         width: "auto",
         margin: 0,
@@ -385,6 +386,7 @@ const LignePersonne = memo(function LignePersonne({
     return (
       <button
         type="button"
+        className="pp-chip"
         onClick={() => canEdit && actions.ouvrirCycle(x)}
         style={{ ...chipBase, background: bg, color: fg, borderColor: bg }}
         title={canEdit ? "Ouvrir le cycle de vie (contrats, arrivée, départ)" : typeLabel(x.type_contrat)}
@@ -399,6 +401,7 @@ const LignePersonne = memo(function LignePersonne({
     return (
       <button
         type="button"
+        className="pp-chip"
         onClick={() => canEdit && actions.ouvrirCycle(x)}
         style={{ ...chipBase, background: c.bg, color: c.fg, borderColor: c.bg }}
         title={canEdit ? "Ouvrir le cycle de vie (contrats, arrivée, départ)" : libelleStatut(st)}
@@ -479,6 +482,7 @@ const LignePersonne = memo(function LignePersonne({
           <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
             {a18 && (
               <span
+                className="pp-a18"
                 title={a18.titre}
                 style={{
                   display: "inline-block",
@@ -537,6 +541,7 @@ const LignePersonne = memo(function LignePersonne({
           <td style={{ textAlign: "center", whiteSpace: "nowrap" }}>
             {a18 && (
               <span
+                className="pp-a18"
                 title={a18.titre}
                 style={{
                   display: "inline-block",
@@ -561,7 +566,7 @@ const LignePersonne = memo(function LignePersonne({
           </td>
           {/* Vue lecture seule mais droit RGPD : la roue crantée ouvre la fiche. */}
           {canRgpd && (
-            <td style={{ textAlign: "center" }}>
+            <td className="pers-col-actions" style={{ textAlign: "center" }}>
               <button type="button" className="iconbtn" title="Fiche : informations, poste fixe, RGPD" onClick={() => actions.ouvrirFiche(r)}><GearIcon /></button>
             </td>
           )}
@@ -952,7 +957,7 @@ export default function PersonnelEditor({
   const cols = colonnes(accueils.length);
   const Cols = () => (
     <colgroup>
-      {cols.map((c) => <col key={c.key} style={{ width: `${c.w}%` }} />)}
+      {cols.map((c) => <col key={c.key} className={`pc-${c.key}`} style={{ width: `${c.w}%` }} />)}
       {(canEdit || canRgpd) && <col className="pers-col-actions" style={{ width: "5.5%" }} />}
     </colgroup>
   );
