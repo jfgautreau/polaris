@@ -365,7 +365,14 @@ const LignePlanning = memo(function LignePlanning({
             ) : tpb && !tpAbsence && !vTP ? (
               // TP CALCULÉ (virtuel) : aperçu non déplaçable. Un TP RÉEL
               // (vTP) passe par le bouton ci-dessous, donc reste draggable.
-              <div className="cell-other" style={{ color: "#3730a3" }} title="Temps partiel — journée entière non travaillée">TP</div>
+              // Le survol dit pourquoi il ne se déplace pas (2026-12-04).
+              <div
+                className="cell-other"
+                style={{ color: "#3730a3", cursor: "help" }}
+                title={"Temps partiel — jour non travaillé (calculé)\nNon déplaçable : semaine non initialisée.\nCliquez « TP + pré-affectation » sur cette semaine pour poser les TP ; ils pourront ensuite être glissés vers un jour vide."}
+              >
+                TP
+              </div>
             ) : other ? (
               <div
                 className="cell-other"
