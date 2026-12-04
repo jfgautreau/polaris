@@ -367,6 +367,9 @@ export default async function AtelierPlanning({
   // masqué », 0098) s'affiche par son libellé (« Formation »). Colonne absente ou
   // lecture en échec : tout reste masqué. fetchAll : L8 (troncature > 1000 lignes).
   const absByPerson = new Map<string, Map<string, string | null>>(); // personne_id -> jour (iso) -> libellé affichable (null = masqué)
+  // Commentaire de la PÉRIODE d'absence (saisi dans Absences), pour les seuls motifs
+  // démasqués : repli quand la pendule du jour n'en porte pas.
+  const absCommentaire = new Map<string, string>(); // `${personne}:${iso}` -> commentaire
   const pMotifsVisibles = admin
     .from("motif_absence")
     .select("id, libelle")
@@ -378,15 +381,15 @@ export default async function AtelierPlanning({
     // la fenêtre, triées en mémoire.
     const personSet = new Set(personIds);
     const absPl = (
-      await fetchAll<{ personne_id: string; jour: string; motif_absence_id: string | null }>(() =>
+      await fetchAll<{ personne_id: string; jour: string; motif_absence_id: string | null; absence_id: string | null }>(() =>
         admin
           .from("placement")
-          .select("personne_id, jour, motif_absence_id")
+          .select("personne_id, jour, motif_absence_id, absence_id")
           .eq("site_id", site.id)
           .in("jour", isos)
           .not("motif_absence_id", "is", null)
           .order("id")
-          .returns<{ personne_id: string; jour: string; motif_absence_id: string | null }[]>()
+          .returns<{ personne_id: string; jour: string; motif_absence_id: string | null; absence_id: string | null }[]>()
       )
     ).filter((r) => personSet.has(r.personne_id));
     const { data: motifsVisibles } = await pMotifsVisibles;
@@ -396,6 +399,27 @@ export default async function AtelierPlanning({
         r.jour,
         (r.motif_absence_id && libelleVisible.get(r.motif_absence_id)) || null,
       );
+    }
+    // Périodes des motifs démasqués seulement : liste courte (quelques formations).
+    const absIds = [
+      ...new Set(
+        absPl
+          .filter((r) => r.absence_id && r.motif_absence_id && libelleVisible.has(r.motif_absence_id))
+          .map((r) => r.absence_id as string),
+      ),
+    ];
+    if (absIds.length) {
+      const { data: absD } = await admin
+        .from("absence")
+        .select("id, commentaire")
+        .eq("site_id", site.id)
+        .in("id", absIds)
+        .returns<{ id: string; commentaire: string | null }[]>();
+      const cmtPeriode = new Map((absD ?? []).map((a) => [a.id, (a.commentaire ?? "").trim()]));
+      for (const r of absPl) {
+        const c = r.absence_id ? cmtPeriode.get(r.absence_id) : undefined;
+        if (c) absCommentaire.set(`${r.personne_id}:${r.jour}`, c);
+      }
     }
   }
 
@@ -425,13 +449,17 @@ export default async function AtelierPlanning({
       const abs = absByPerson.get(personId);
       if (abs?.has(iso)) {
         const motif = abs.get(iso);
-        // Motif démasqué par les RH : son libellé, et le commentaire du jour saisi
-        // au Planning (pendule) s'il y en a un — « Formation · CACES salle 2 ».
+        // Motif démasqué par les RH : son libellé, l'horaire saisi à la pendule du
+        // Planning (en gras, c'est un horaire modifié), puis le commentaire du jour
+        // (pendule), à défaut celui de la période saisi dans Absences.
         if (motif) {
-          const cmt = commentTxt(personId, iso);
+          const exc = excMap.get(`${personId}:${iso}`);
+          const h = exc?.debut || exc?.fin ? `${exc.debut ?? "?"}-${exc.fin ?? "?"}` : "";
+          const cmt = commentTxt(personId, iso) || absCommentaire.get(`${personId}:${iso}`) || "";
           return (
             <div style={{ lineHeight: 1.2 }}>
               <div style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>{motif}</div>
+              {h && <div style={{ color: "#1d4ed8", fontSize: 14, fontWeight: 800 }}>{h}</div>}
               {cmt && <div style={{ color: "#6b7280", fontStyle: "italic", fontSize: 12 }}>{cmt}</div>}
             </div>
           );
