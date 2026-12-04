@@ -59,6 +59,21 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
       <div className="card">
         <SelectionServices ateliers={ateliers} retour={retour} />
       </div>
+
+      {/* Affichage par poste (2026-12-04) : la vue Par poste du Planning, imprimée
+          pour la semaine de la date de référence, une feuille A4 paysage par quart. */}
+      <h2 style={{ marginTop: 28 }}>Affichage par poste</h2>
+      <p className="muted">Cochez les services : pour la semaine de la date de référence, une page A4 paysage par quart, une rangée par place.</p>
+      <div className="card">
+        <SelectionServices
+          ateliers={ateliers}
+          retour={retour}
+          cible="/affichage/par-poste"
+          ecranTv={false}
+          consigne="Cochez les services à imprimer (A4 paysage, une page par quart de chaque service)."
+          titreDate="La semaine de cette date (vide = cette semaine)"
+        />
+      </div>
     </div>
   );
 }

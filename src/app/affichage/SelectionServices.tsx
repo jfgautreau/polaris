@@ -11,7 +11,24 @@ import { avecRetour } from "@/lib/retour-planning";
 // économe (MiseAJourEconome : rechargé seulement si les données ont changé).
 // `retour` : filtres du Planning (ouvert depuis son bouton TV), transmis aux pages
 // suivantes pour que leur bouton « ‹ » ramène jusqu'au Planning.
-export default function SelectionServices({ ateliers, retour = "" }: { ateliers: { id: string; nom: string }[]; retour?: string }) {
+// Deux usages (2026-12-04) : « Affichage couloir » (cible /affichage/impression,
+// lien « Écran TV » par service) et « Affichage par poste » (cible
+// /affichage/par-poste, la semaine de la date de référence, sans écran TV).
+export default function SelectionServices({
+  ateliers,
+  retour = "",
+  cible = "/affichage/impression",
+  ecranTv = true,
+  consigne = "Cochez les services à imprimer (A3 portrait, une page par section de chaque service).",
+  titreDate = "Vide = aujourd'hui",
+}: {
+  ateliers: { id: string; nom: string }[];
+  retour?: string;
+  cible?: string;
+  ecranTv?: boolean;
+  consigne?: string;
+  titreDate?: string;
+}) {
   const [coches, setCoches] = useState<string[]>([]);
   const [date, setDate] = useState("");
   const tous = coches.length === ateliers.length && ateliers.length > 0;
@@ -24,7 +41,7 @@ export default function SelectionServices({ ateliers, retour = "" }: { ateliers:
     const p = new URLSearchParams();
     for (const a of ateliers) if (coches.includes(a.id)) p.append("atelier", a.id);
     if (date) p.set("date", date);
-    return avecRetour(`/affichage/impression?${p.toString()}`, retour);
+    return avecRetour(`${cible}?${p.toString()}`, retour);
   })();
 
   if (ateliers.length === 0) return <p className="muted">Aucun service.</p>;
@@ -48,14 +65,14 @@ export default function SelectionServices({ ateliers, retour = "" }: { ateliers:
               <input type="checkbox" checked={coches.includes(a.id)} onChange={() => basculer(a.id)} style={{ width: 18, height: 18, margin: 0 }} />
               {a.nom}
             </label>
-            <Link
+            {ecranTv && <Link
               href={avecRetour(`/affichage/atelier/${a.id}`, retour)}
               prefetch={false}
               title={`Écran TV du service ${a.nom} (un service, mis à jour dès qu'une donnée change)`}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#1d4ed8", textDecoration: "none", fontSize: 14 }}
             >
               <TvIcon size={16} /> Écran TV
-            </Link>
+            </Link>}
           </li>
         ))}
       </ul>
@@ -63,7 +80,7 @@ export default function SelectionServices({ ateliers, retour = "" }: { ateliers:
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}>
           Date de référence
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} title="Vide = aujourd'hui" />
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} title={titreDate} />
         </label>
         {coches.length > 0 ? (
           <Link
@@ -74,7 +91,7 @@ export default function SelectionServices({ ateliers, retour = "" }: { ateliers:
             <PrintIcon /> Imprimer {coches.length} service{coches.length > 1 ? "s" : ""}
           </Link>
         ) : (
-          <span className="muted" style={{ fontSize: 14 }}>Cochez les services à imprimer (A3 portrait, une page par section de chaque service).</span>
+          <span className="muted" style={{ fontSize: 14 }}>{consigne}</span>
         )}
       </div>
     </div>
