@@ -293,8 +293,15 @@ export default async function SynthesesPage({
                                           cells.map((c, i) => (
                                             <div key={i} style={{ lineHeight: 1.25, marginBottom: i < cells.length - 1 ? 5 : 0 }}>
                                               {c.horaire && <div style={{ color: "#1d4ed8", fontWeight: fort ? 800 : 600, fontSize: 13 }}>{c.horaire}</div>}
-                                              <div style={{ fontSize: 12, fontWeight: fort ? 700 : undefined }}>{c.posteNom}</div>
-                                              <div className={fort ? undefined : "muted"} style={{ fontSize: 11, fontWeight: fort ? 700 : undefined }}>{c.atelierNom}</div>
+                                              {c.absence ? (
+                                                <div style={{ fontSize: 12, fontWeight: 700, color: "#0f766e" }}>{c.atelierNom}</div>
+                                              ) : (
+                                                <>
+                                                  <div style={{ fontSize: 12, fontWeight: fort ? 700 : undefined }}>{c.posteNom}</div>
+                                                  <div className={fort ? undefined : "muted"} style={{ fontSize: 11, fontWeight: fort ? 700 : undefined }}>{c.atelierNom}</div>
+                                                </>
+                                              )}
+                                              {c.commentaire && <div style={{ fontSize: 11, fontStyle: "italic", color: "#6b7280" }}>{c.commentaire}</div>}
                                             </div>
                                           ))
                                         )}

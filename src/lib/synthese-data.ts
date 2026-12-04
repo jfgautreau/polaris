@@ -169,7 +169,18 @@ export async function chargerAbsences4Semaines(
 
 // atelierCouleur : couleur pastel du service du poste (atelier.couleur, 0093),
 // pour l'Excel agence ; null = pas de couleur.
-export type CelluleInterim = { posteNom: string; atelierNom: string; atelierCouleur: string | null; distant: boolean; horaire: string };
+// Absence à motif DÉMASQUÉ (Param. RH, « Motif masqué » décoché, 0098 — Formation,
+// Délégation…) : case `absence: true`, atelierNom = libellé du motif, horaire de la
+// pendule, commentaire (pendule, à défaut celui de la période). Même règle que la TV.
+export type CelluleInterim = {
+  posteNom: string;
+  atelierNom: string;
+  atelierCouleur: string | null;
+  distant: boolean;
+  horaire: string;
+  absence?: boolean;
+  commentaire?: string;
+};
 export type LigneInterim = {
   personneId: string;
   nom: string;
@@ -220,14 +231,15 @@ export async function chargerHorairesInterim(
   //    Filtre par jour puis Set en mémoire (pas de longue liste d'ids dans l'URL).
   //    + contrats (personne sans contrat sur la semaine) et tables de resolution.
   const interimSet = new Set(interimIds);
-  const [lignesSemaine, contratsD, { data: lignesSiteD }, { data: atD }, hor, { data: exc }, { data: tpH }] = await Promise.all([
-    fetchAll<{ personne_id: string; poste_id: string | null; jour: string; quart_code: string | null; numero_rotation: string | null }>(() =>
+  type LignePl = { personne_id: string; poste_id: string | null; jour: string; quart_code: string | null; numero_rotation: string | null; motif_absence_id: string | null; absence_id: string | null };
+  const [lignesSemaine, contratsD, { data: lignesSiteD }, { data: atD }, hor, { data: exc }, { data: tpH }, { data: motifsVisD }] = await Promise.all([
+    fetchAll<LignePl>(() =>
       supabase
         .from("placement")
-        .select("personne_id, poste_id, jour, quart_code, numero_rotation")
+        .select("personne_id, poste_id, jour, quart_code, numero_rotation, motif_absence_id, absence_id")
         .in("jour", weekIsos)
         .order("id")
-        .returns<{ personne_id: string; poste_id: string | null; jour: string; quart_code: string | null; numero_rotation: string | null }[]>()
+        .returns<LignePl[]>()
     ),
     fetchAll<{ personne_id: string; date_debut: string | null; date_fin: string | null }>(() =>
       supabase
@@ -249,16 +261,22 @@ export async function chargerHorairesInterim(
     ),
     supabase
       .from("horaire_exception")
-      .select("personne_id, jour, debut, fin")
+      .select("personne_id, jour, debut, fin, motif")
       .in("jour", weekIsos)
       .in("personne_id", interimIds)
-      .returns<{ personne_id: string; jour: string; debut: string | null; fin: string | null }[]>(),
+      .returns<{ personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null }[]>(),
     supabase
       .from("personne")
       .select("id, tp_config")
       .in("id", interimIds)
       .eq("temps_partiel", true)
       .returns<{ id: string; tp_config: TpCfg | null }[]>(),
+    // Motifs démasqués pour l'affichage (0098) : ils sortent aussi pour les agences.
+    supabase
+      .from("motif_absence")
+      .select("id, libelle")
+      .eq("masque_affichage", false)
+      .returns<{ id: string; libelle: string }[]>(),
   ]);
 
   const lignesInterim = lignesSemaine.filter((r) => interimSet.has(r.personne_id));
@@ -283,7 +301,12 @@ export async function chargerHorairesInterim(
       apresNuitMap.set(`${h.poste_id}:${h.quart_code}:${h.jour}`, { debut: h.debut_apres_nuit, fin: h.fin_apres_nuit });
   }
   const excMap = new Map<string, HM>();
-  for (const e of exc ?? []) excMap.set(`${e.personne_id}:${e.jour}`, { debut: e.debut, fin: e.fin });
+  const excCmt = new Map<string, string>();
+  for (const e of exc ?? []) {
+    excMap.set(`${e.personne_id}:${e.jour}`, { debut: e.debut, fin: e.fin });
+    const c = (e.motif ?? "").trim();
+    if (c) excCmt.set(`${e.personne_id}:${e.jour}`, c);
+  }
   const tpCfgMap = new Map<string, TpCfg>();
   for (const r of tpH ?? []) if (r.tp_config) tpCfgMap.set(r.id, r.tp_config);
   const nuits = siteId ? await chargerNuitsAvant(supabase, siteId, weekIsos) : null;
@@ -321,6 +344,37 @@ export async function chargerHorairesInterim(
       distant: !!info && info.atelierId !== affId && affId !== null,
       horaire: horaireTxt(maps, quarts, r.personne_id, r.poste_id, r.quart_code, r.jour, r.numero_rotation),
     });
+  }
+
+  // 3 bis) Absences à motif démasqué (Formation…) : une case « motif : horaire »
+  //    et son commentaire, pour que l'agence sache où est son intérimaire.
+  const libelleVisible = new Map((motifsVisD ?? []).map((m) => [m.id, m.libelle]));
+  const absVisibles = lignesInterim.filter((r) => !r.poste_id && r.motif_absence_id && libelleVisible.has(r.motif_absence_id));
+  if (absVisibles.length) {
+    const absIds = [...new Set(absVisibles.map((r) => r.absence_id).filter((x): x is string => !!x))];
+    const cmtPeriode = new Map<string, string>();
+    if (absIds.length) {
+      const { data: absD } = await supabase
+        .from("absence")
+        .select("id, commentaire")
+        .in("id", absIds)
+        .returns<{ id: string; commentaire: string | null }[]>();
+      for (const a of absD ?? []) if ((a.commentaire ?? "").trim()) cmtPeriode.set(a.id, a.commentaire!.trim());
+    }
+    for (const r of absVisibles) {
+      const cle = `${r.personne_id}:${r.jour}`;
+      const e = excMap.get(cle);
+      const cells = cellsByPerson.get(r.personne_id) ?? cellsByPerson.set(r.personne_id, {}).get(r.personne_id)!;
+      (cells[r.jour] ??= []).push({
+        posteNom: "",
+        atelierNom: libelleVisible.get(r.motif_absence_id!) ?? "Absence",
+        atelierCouleur: null,
+        distant: false,
+        horaire: e?.debut || e?.fin ? `${e.debut ?? "?"}-${e.fin ?? "?"}` : "",
+        absence: true,
+        commentaire: excCmt.get(cle) || (r.absence_id ? cmtPeriode.get(r.absence_id) : undefined) || "",
+      });
+    }
   }
 
   // 4) Groupe par agence (cf. placeInterimaire). Une agence n'apparaît que si

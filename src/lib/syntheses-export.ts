@@ -20,7 +20,7 @@ export const PRECISION_SANS_AFFECTATION = "aucune ligne au Planning cette semain
 // ligne, SANS le poste (comme l'Excel) — une ligne par affectation du jour.
 export function texteCaseInterim(p: LigneInterim, iso: string): string {
   return (p.cells[iso] ?? [])
-    .map((c) => [c.atelierNom === "—" ? "" : c.atelierNom, c.horaire].filter(Boolean).join(" : "))
+    .map((c) => [[c.atelierNom === "—" ? "" : c.atelierNom, c.horaire].filter(Boolean).join(" : "), c.commentaire].filter(Boolean).join(" · "))
     .join("\n");
 }
 
@@ -94,7 +94,7 @@ export const LIBELLE_RETIRE = "Retiré depuis l'extraction précédente";
 
 export function texteCaseExcel(p: LigneInterim, iso: string): string {
   return (p.cells[iso] ?? [])
-    .map((c) => [c.horaire, c.atelierNom === "—" ? "" : c.atelierNom].filter(Boolean).join("\n"))
+    .map((c) => [c.horaire, c.atelierNom === "—" ? "" : c.atelierNom, c.commentaire].filter(Boolean).join("\n"))
     .join("\n\n");
 }
 
