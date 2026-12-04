@@ -23,6 +23,7 @@ import ConducteurToggle from "./ConducteurToggle";
 import FiltrePersonnesToggle from "./FiltrePersonnesToggle";
 import { PenduleIcon, TvIcon } from "@/components/icons";
 import { INTERIM_BG } from "@/lib/interim";
+import { avecRetour } from "@/lib/retour-planning";
 import { texteSur } from "@/lib/couleur-texte";
 import QuartBandeau from "./QuartBandeau";
 import PlanningGrid from "./PlanningGrid";
@@ -1045,8 +1046,9 @@ export default async function PlanningPage({
     <>
       <Link
         // Toujours affiché (2026-12-04) : ouvre l'index de l'Affichage (choix des
-        // services et de la date, puis impression), comme le menu Affichage.
-        href="/affichage"
+        // services et de la date, puis impression), comme le menu Affichage, avec
+        // les filtres du Planning (semaine comprise) pour y revenir.
+        href={avecRetour("/affichage", new URLSearchParams({ ...extra, semaine: centerIso }).toString())}
         prefetch={false}
         title="Affichage TV — choisir les services et la date"
         aria-label="Affichage TV"

@@ -7,6 +7,7 @@ import AffichageBarre from "./AffichageBarre";
 import AtelierPlanning from "./AtelierPlanning";
 import MiseAJourEconome from "./MiseAJourEconome";
 import { versionDonnees } from "../../actions";
+import { filtresRetour, lienPlanning, avecRetour } from "@/lib/retour-planning";
 
 export const dynamic = "force-dynamic";
 
@@ -32,16 +33,17 @@ export default async function AffichageAtelier({
   // barre navigue alors de semaine en semaine et propose le retour au Planning.
   const semaine = sp.semaine && /^\d{4}-\d{2}-\d{2}$/.test(sp.semaine) ? isoDate(parseMonday(sp.semaine)) : null;
   // Filtres du Planning à rendre au retour (quart, équipe, vue…) : seules des clés
-  // connues sont reprises, le chemin de retour reste /planning.
-  const retourQs = new URLSearchParams();
-  if (semaine && sp.retour) {
-    const recu = new URLSearchParams(sp.retour);
-    for (const k of ["quart", "equipe", "vue", "search", "cond", "par", "interim", "pend"]) {
-      const v = recu.get(k);
-      if (v) retourQs.set(k, v.slice(0, 100));
-    }
-  }
-  const retourFiltres = retourQs.toString();
+  // connues sont reprises, le chemin de retour reste /planning (retour-planning.ts).
+  const retourFiltres = filtresRetour(sp.retour);
+  // Bouton « ‹ » : en semaine entière, droit au Planning sur cette semaine et ce
+  // service ; sinon, au choix des services (qui garde le retour au Planning).
+  const retourPlanningSemaine = (() => {
+    if (!semaine) return null;
+    const q = new URLSearchParams(retourFiltres);
+    q.set("semaine", semaine);
+    q.set("atelier", param);
+    return lienPlanning(q.toString());
+  })();
   const pivot = semaine ? parseMonday(semaine) : parseJour(sp.date);
   const days = semaine ? weekDays(pivot) : joursDeFenetre(fen, pivot);
   // Bornes affichées + comparaison au lundi de la semaine courante : servent au
@@ -79,7 +81,8 @@ export default async function AffichageAtelier({
             finIso={finIso}
             estCourant={estCourant}
             semaine={semaine}
-            retourPlanning={semaine ? `/planning?semaine=${semaine}&atelier=${encodeURIComponent(param)}${retourFiltres ? `&${retourFiltres}` : ""}` : null}
+            retourPlanning={retourPlanningSemaine}
+            retourServices={avecRetour("/affichage", retourFiltres)}
             retourFiltres={retourFiltres}
           />
         }

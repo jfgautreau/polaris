@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PrintIcon, TvIcon } from "@/components/icons";
+import { avecRetour } from "@/lib/retour-planning";
 
 // Choix des services à afficher / imprimer ensemble (A3 portrait, une page par
 // section Matin / Après-midi / Nuit de chaque service, cf. /affichage/impression). Chaque service garde son
 // lien « Écran TV » : un écran de couloir affiche UN service, mis à jour de façon
 // économe (MiseAJourEconome : rechargé seulement si les données ont changé).
-export default function SelectionServices({ ateliers }: { ateliers: { id: string; nom: string }[] }) {
+// `retour` : filtres du Planning (ouvert depuis son bouton TV), transmis aux pages
+// suivantes pour que leur bouton « ‹ » ramène jusqu'au Planning.
+export default function SelectionServices({ ateliers, retour = "" }: { ateliers: { id: string; nom: string }[]; retour?: string }) {
   const [coches, setCoches] = useState<string[]>([]);
   const [date, setDate] = useState("");
   const tous = coches.length === ateliers.length && ateliers.length > 0;
@@ -21,7 +24,7 @@ export default function SelectionServices({ ateliers }: { ateliers: { id: string
     const p = new URLSearchParams();
     for (const a of ateliers) if (coches.includes(a.id)) p.append("atelier", a.id);
     if (date) p.set("date", date);
-    return `/affichage/impression?${p.toString()}`;
+    return avecRetour(`/affichage/impression?${p.toString()}`, retour);
   })();
 
   if (ateliers.length === 0) return <p className="muted">Aucun service.</p>;
@@ -46,7 +49,7 @@ export default function SelectionServices({ ateliers }: { ateliers: { id: string
               {a.nom}
             </label>
             <Link
-              href={`/affichage/atelier/${a.id}`}
+              href={avecRetour(`/affichage/atelier/${a.id}`, retour)}
               prefetch={false}
               title={`Écran TV du service ${a.nom} (un service, mis à jour dès qu'une donnée change)`}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#1d4ed8", textDecoration: "none", fontSize: 14 }}

@@ -6,6 +6,7 @@ import { parseJour } from "@/lib/week";
 import { getFenetreAffichage, joursDeFenetre } from "@/lib/parametres";
 import AtelierPlanning from "../atelier/[atelier]/AtelierPlanning";
 import ImpressionAuto from "./ImpressionAuto";
+import { filtresRetour } from "@/lib/retour-planning";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function ImpressionTousLesPlannings({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string; atelier?: string | string[] }>;
+  searchParams: Promise<{ date?: string; atelier?: string | string[]; retour?: string }>;
 }) {
   await requireModule("affichage", "read");
   const sp = await searchParams;
@@ -56,7 +57,7 @@ export default async function ImpressionTousLesPlannings({
 
   return (
     <div>
-      <ImpressionAuto />
+      <ImpressionAuto retour={filtresRetour(sp.retour)} />
 
       {/* Une feuille A3 portrait par section (Matin, Après-midi, Nuit) de chaque
           service, mise à l'échelle pour remplir la page : règles et mesure portées

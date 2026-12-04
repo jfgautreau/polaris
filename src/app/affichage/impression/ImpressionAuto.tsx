@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { PrintIcon } from "@/components/icons";
+import { avecRetour } from "@/lib/retour-planning";
 
 // Impression des services cochés : une feuille A3 portrait par section (Matin,
 // Après-midi, Nuit) de chaque service, mise à l'échelle au `beforeprint`
 // (FeuillesImpression).
 const imprimer = () => window.print();
 
-export default function ImpressionAuto() {
+// `retour` : filtres du Planning, rendus au choix des services (cf. retour-planning).
+export default function ImpressionAuto({ retour = "" }: { retour?: string }) {
   // Lancement automatique de l'impression au chargement, après un court délai
   // pour laisser la mise en page (polices, tableaux) se stabiliser.
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function ImpressionAuto() {
       </button>
       {/* Retour à l'écran de base, sans le bouton Précédent du navigateur. */}
       <Link
-        href="/affichage"
+        href={avecRetour("/affichage", retour)}
         prefetch={false}
         title="Revenir au choix des services (menu Affichage)"
         style={{

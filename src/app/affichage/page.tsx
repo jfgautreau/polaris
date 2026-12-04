@@ -4,6 +4,7 @@ import { getCurrentSite } from "@/lib/current-site";
 import { getNomApplication } from "@/lib/nom-application-server";
 import Link from "next/link";
 import SelectionServices from "./SelectionServices";
+import { filtresRetour, lienPlanning } from "@/lib/retour-planning";
 
 // Index des affichages couloir. Reserve aux droits "affichage". Deux usages :
 //   - cocher plusieurs services et les imprimer d'un coup (/affichage/impression) ;
@@ -12,8 +13,10 @@ export const dynamic = "force-dynamic";
 
 type Atelier = { id: string; nom: string };
 
-export default async function AffichageIndex() {
+export default async function AffichageIndex({ searchParams }: { searchParams: Promise<{ retour?: string }> }) {
   await requireModule("affichage", "read");
+  // Ouvert depuis le bouton TV du Planning : « ‹ Planning » le rouvre avec ses filtres.
+  const retour = filtresRetour((await searchParams).retour);
   const [site, nomApp] = await Promise.all([getCurrentSite(), getNomApplication()]);
   const admin = getAdminClient();
   // MULTI-SITE : borne par site_id (service_role bypass la RLS).
@@ -33,9 +36,9 @@ export default async function AffichageIndex() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <h1>Affichage couloir</h1>
         <Link
-          href="/"
+          href={retour ? lienPlanning(retour) : "/"}
           prefetch={false}
-          title={`Revenir à l'accueil de ${nomApp}`}
+          title={retour ? "Revenir au Planning, avec ses filtres" : `Revenir à l'accueil de ${nomApp}`}
           style={{
             display: "inline-flex",
             alignItems: "center",
@@ -49,12 +52,12 @@ export default async function AffichageIndex() {
             textDecoration: "none",
           }}
         >
-          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>&lsaquo;</span> Retour à {nomApp}
+          <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>&lsaquo;</span> {retour ? "Retour au Planning" : `Retour à ${nomApp}`}
         </Link>
       </div>
       <p className="muted">Cochez les services à imprimer ensemble, ou ouvrez l&apos;écran TV d&apos;un service.</p>
       <div className="card">
-        <SelectionServices ateliers={ateliers} />
+        <SelectionServices ateliers={ateliers} retour={retour} />
       </div>
     </div>
   );

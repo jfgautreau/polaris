@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Logo from "@/components/Logo";
 import { addDays, isoDate, isoWeekNumber, mondayOf } from "@/lib/week";
+import { avecRetour } from "@/lib/retour-planning";
 
 // Barre d'actions de l'ecran TV : retour au menu Affichage, choix de la semaine
 // affichee, impression PDF et retour a l'application. Masquee a l'impression
@@ -31,6 +32,7 @@ export default function AffichageBarre({
   semaine = null,
   retourPlanning = null,
   retourFiltres = "",
+  retourServices = "/affichage",
 }: {
   cadreId: string;
   pivotIso: string;
@@ -43,6 +45,8 @@ export default function AffichageBarre({
   retourPlanning?: string | null;
   // Filtres du Planning (quart, équipe…) à conserver en changeant de semaine.
   retourFiltres?: string;
+  // Choix des services, avec le retour au Planning s'il y en a un.
+  retourServices?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -56,7 +60,7 @@ export default function AffichageBarre({
   // Planning, pas à la semaine d'avant.
   const allerA = (iso: string | null) => {
     if (semaine) router.replace(`${pathname}?semaine=${iso ?? isoDate(mondayOf())}${retourFiltres ? `&retour=${encodeURIComponent(retourFiltres)}` : ""}`);
-    else router.push(iso ? `${pathname}?date=${iso}` : pathname);
+    else router.push(avecRetour(iso ? `${pathname}?date=${iso}` : pathname, retourFiltres));
   };
 
   return (
@@ -72,7 +76,7 @@ export default function AffichageBarre({
         {/* Retour à l'écran de base (choix des services), sans passer par le
             bouton Précédent du navigateur. */}
         <Link
-          href={retourPlanning ?? "/affichage"}
+          href={retourPlanning ?? retourServices}
           prefetch={false}
           title={retourPlanning ? "Revenir au Planning, sur cette semaine" : "Revenir au choix des services (menu Affichage)"}
           style={{
