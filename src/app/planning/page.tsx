@@ -1043,20 +1043,17 @@ export default async function PlanningPage({
   // deux vues ; le filtre Conducteurs ne sert qu'à la vue Par nom.
   const raccourcis = (
     <>
-      {atelier && (
-        <Link
-          // Même onglet, calé sur la semaine affichée (2026-11-27) : l'écran s'ouvre
-          // en semaines entières, avec S−1 / S+1 et un retour au Planning.
-          // `retour` = filtres du Planning (quart, équipe, vue…), rendus au retour.
-          href={`/affichage/atelier/${atelier}?semaine=${centerIso}&retour=${encodeURIComponent(new URLSearchParams(extra).toString())}`}
-          prefetch={false}
-          title={`Affichage TV — ${ateliersMap.get(atelier) ?? "service"}`}
-          aria-label="Affichage TV du service"
-          style={{ width: 30, height: 30, boxSizing: "border-box", flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1, color: "#1d4ed8", border: "1px solid var(--border)", borderRadius: 8, background: "#fff", textDecoration: "none" }}
-        >
-          <TvIcon size={18} />
-        </Link>
-      )}
+      <Link
+        // Toujours affiché (2026-12-04) : ouvre l'index de l'Affichage (choix des
+        // services et de la date, puis impression), comme le menu Affichage.
+        href="/affichage"
+        prefetch={false}
+        title="Affichage TV — choisir les services et la date"
+        aria-label="Affichage TV"
+        style={{ width: 30, height: 30, boxSizing: "border-box", flex: "none", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0, lineHeight: 1, color: "#1d4ed8", border: "1px solid var(--border)", borderRadius: 8, background: "#fff", textDecoration: "none" }}
+      >
+        <TvIcon size={18} />
+      </Link>
     </>
   );
 

@@ -522,7 +522,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   (2026-11-05, deux plannings possibles ; sans affectation = nulle part) ; sections Matin / Après-midi / Nuit
   classées par `creneau`, une personne dans **chaque** section où elle est affectée ici (ligne = semaine entière) ;
   absence = « Absence » sans motif, sauf motif démasqué dans Param. RH (colonne « Motif masqué », `motif_absence.masque_affichage`, 0098) : libellé du motif + commentaire de la pendule ;
-  `?semaine=<lundi>` (lien TV du Planning, même onglet, 2026-11-27) = semaine entière, flèches S−1 / S+1 en `router.replace`, bouton « ‹ Planning » qui rend les filtres reçus dans `retour` (quart, équipe, vue…) ;
+  `?semaine=<lundi>` (ex-lien TV du Planning, 2026-11-27 ; depuis le 2026-12-04 la TV du Planning, toujours visible, ouvre l'index `/affichage`) = semaine entière, flèches S−1 / S+1 en `router.replace`, bouton « ‹ Planning » qui rend les filtres reçus dans `retour` (quart, équipe, vue…) ;
   « ★ » + nom bleu = arrivée (plus ancien `contrat_periode.date_debut` — `personne.date_arrivee` n’existe plus depuis 0050) depuis < 14 jours ; fenêtre relative ou absolue
   (`getFenetreAffichage`, `joursDeFenetre`) ; impression A3 portrait, **une feuille par section**,
   toutes à l'échelle de la plus chargée (même police, mêmes colonnes, blanc en bas ; 2026-12-03, `FeuillesImpression`), numéro de semaine en gros en tête de page. **Mise à jour
