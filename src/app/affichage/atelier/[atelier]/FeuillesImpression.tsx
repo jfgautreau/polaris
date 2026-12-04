@@ -26,7 +26,14 @@ import { FEUILLE_L, FEUILLE_H, ENTETE_H, PIED_H, ECART_H } from "./feuilles-impr
 const CIBLE_H = FEUILLE_H - ENTETE_H - ECART_H - PIED_H - 16;
 const NOM_W = 260; // colonne des noms (largeur fixe du tableau)
 const JOUR_MIN = 120; // colonne de jour la plus étroite admise
-const ECHELLE_MAX = 1.25;
+// Police plafonnée (2026-12-04, demande utilisateur : « 14 maximum ») : une page
+// peu remplie ne grossit plus le texte au-delà de 14 pt sur papier. Le texte
+// courant du tableau (noms, postes) est à 16 px ; la feuille fait 1044 px pour
+// 277 mm, soit 1 px ≈ 0,75 pt. Échelle max = 14 / (16 × 0,75) ≈ 1,17.
+const POLICE_MAX_PT = 14;
+const TEXTE_TABLEAU_PX = 16;
+const PT_PAR_PX = (277 / 25.4) * 72 / FEUILLE_L; // ≈ 0,75
+const ECHELLE_MAX = POLICE_MAX_PT / (TEXTE_TABLEAU_PX * PT_PAR_PX);
 
 /** Échelle optimale d'une section seule (mesure à l'écran). */
 function echelleOptimale(zoom: HTMLElement): number {
