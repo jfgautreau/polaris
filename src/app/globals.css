@@ -362,6 +362,10 @@ table {
 .refpostes td { padding: 4px 4px; }
 .refpostes th { white-space: normal; line-height: 1.15; vertical-align: bottom; }
 .refpostes select { width: 100%; min-width: 0; padding: 2px 4px; }
+/* Effectif par quart : colonnes étroites, sans flèches du champ numérique. */
+.refpostes input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+.refpostes input[type="number"]::-webkit-inner-spin-button,
+.refpostes input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 th,
 td {

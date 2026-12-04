@@ -105,6 +105,17 @@ const fmtFr = (iso: string | null): string => (iso ? iso.split("-").reverse().jo
 // Petit champ date compact pour ouverture / fermeture.
 const DATE_IN: React.CSSProperties = { width: 128, fontSize: 12 };
 
+// En-tête des colonnes d'effectif par quart, en abrégé pour tenir sur l'écran
+// (2026-12-04) : « Journée » → « Jour », « Matin » → « Mat. », « Après-midi » →
+// « AM ». Repéré par LIBELLÉ (jamais par code de quart) ; un libellé inconnu et
+// long est tronqué à 4 lettres. Le libellé complet reste dans l'info-bulle.
+const ABREGES: Record<string, string> = { "journée": "Jour", "journee": "Jour", "matin": "Mat.", "après-midi": "AM", "apres-midi": "AM", "aprem": "AM", "nuit": "Nuit" };
+function libelleCourtQuart(libelle: string): string {
+  const cle = libelle.trim().toLowerCase();
+  if (ABREGES[cle]) return ABREGES[cle];
+  return libelle.length <= 5 ? libelle : `${libelle.slice(0, 4)}.`;
+}
+
 // Badge « ⏳ Ferme le … » (ambre) affiché quand une fermeture est prévue.
 const PLAN_BADGE: React.CSSProperties = {
   display: "inline-flex",
@@ -559,21 +570,21 @@ export default function ReferentielEditor({
               <div style={{ overflowX: "auto" }}>
               <table className="rowh refpostes" style={{ width: "100%", tableLayout: "fixed" }}>
                 <colgroup>
-                  <col style={{ width: 190 }} />{/* Poste */}
+                  <col style={{ width: 180 }} />{/* Poste */}
                   <col style={{ width: 92 }} />{/* Code */}
-                  <col style={{ width: 118 }} />{/* Categorie */}
+                  <col style={{ width: 96 }} />{/* Categorie */}
                   <col style={{ width: 80 }} />{/* Rempl. (PTR/PTNR) */}
                   <col style={{ width: 74 }} />{/* Impr. (feuille de placement) */}
                   <col style={{ width: 74 }} />{/* Attente (zone d'attente, 0077) */}
                   <col style={{ width: 62 }} />{/* Diff. */}
                   <col style={{ width: 74 }} />{/* Niv. min */}
                   <col style={{ width: 72 }} />{/* N° aff. */}
-                  <col style={{ width: 150 }} />{/* N° Rot (noms de place admis) */}
-                  <col style={{ width: 200 }} />{/* Habil. requises */}
-                  <col style={{ width: 150 }} />{/* Titulaire */}
-                  <col style={{ width: 132 }} />{/* Ferme le */}
+                  <col style={{ width: 80 }} />{/* N° Rot (noms de place admis) */}
+                  <col style={{ width: 170 }} />{/* Habil. requises */}
+                  <col style={{ width: 140 }} />{/* Titulaire */}
+                  <col style={{ width: 118 }} />{/* Ferme le */}
                   {quarts.map((q) => (
-                    <col key={q.code} style={{ width: 58 }} />
+                    <col key={q.code} style={{ width: 40 }} />
                   ))}
                   <col style={{ width: 56 }} />{/* Actif */}
                 </colgroup>
@@ -594,7 +605,7 @@ export default function ReferentielEditor({
                     <th title="Date de fermeture prévue du poste. À partir de cette date, le poste disparaît du planning. Vide = pas de fermeture prévue.">Ferme le</th>
                     {quarts.map((q) => (
                       <th key={q.code} title={`Effectif requis en ${q.libelle} — « – » (vide) = ne tourne pas, 0 = tourne à 0, N = N personnes`} style={{ fontSize: 11 }}>
-                        {q.libelle}
+                        {libelleCourtQuart(q.libelle)}
                       </th>
                     ))}
                     <th>Actif</th>
@@ -747,7 +758,7 @@ export default function ReferentielEditor({
                             value={quartVal(p, q.code)}
                             placeholder="–"
                             onChange={(e) => setQuart(p, q.code, e.target.value)}
-                            style={{ width: 46, textAlign: "center", minWidth: 0 }}
+                            style={{ width: "100%", textAlign: "center", minWidth: 0, padding: "2px 0" }}
                             title={`Effectif requis en ${q.libelle} — vide « – » = ne tourne pas, 0 = tourne à 0, N = N personnes`}
                           />
                         </td>
