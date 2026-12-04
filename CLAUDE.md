@@ -436,7 +436,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   Contrat et Statut = résultantes ouvrant `CycleDeVieModal` ; fiche incomplète = aucun
   contrat ou agence manquante ; **reflets du contrat** (`type_contrat`, agence, dates) recalculés
   par `src/lib/personne-reflets.ts` — toute écriture de `contrat_periode` hors de
-  `/api/personnel` (fusion de doublons…) doit l'appeler (`statut` seul est un trigger, L62) ; engrenage unique (commentaire, poste fixe, RGPD) ;
+  `/api/personnel` (fusion de doublons…) doit l'appeler (`statut` seul est un trigger, L62) ; engrenage unique (commentaire, poste fixe, RGPD) ; **imprimante** (2026-12-04, `ImpressionPersonnel`) : tableau filtré, champs remplacés par leur texte au `beforeprint` ;
   recherche multi-colonnes ; filtres dans l'URL. **Colonne Accueil** (0096, 2026-11-23) : une
   pastille par accueil actif de Param. RH (table `accueil`, libellés libres, aucun lien avec les
   services), entre « ⚠ 18m » et « Point. » ; OK = `personne.accueils[accueil_id] = date`, op `accueil`

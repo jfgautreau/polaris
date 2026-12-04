@@ -1385,3 +1385,34 @@ select.flat {
   font-weight: 600;
   color: var(--muted);
 }
+
+/* Impression du tableau Personnel (2026-12-04, ImpressionPersonnel) : le tableau
+   filtré, en petit, chaque champ remplacé par son texte qui passe à la ligne (rien
+   de rogné), l'en-tête recopié dans le corps pour se répéter à chaque page, sans
+   la colonne d'actions (engrenage, sélection) ni les boutons « TP » vides. */
+@media print {
+  .pers-impr .pp-titre { font-size: 11px; margin: 0 0 6px; }
+  .pers-impr > .card { overflow: visible !important; padding: 0 !important; margin: 0 !important; border: none !important; box-shadow: none !important; }
+  .pers-impr > .pers-entete { display: none !important; }
+  .pers-impr .pers-table { font-size: 8.5px; }
+  .pers-impr .pers-table thead th { height: auto; padding: 2px; font-size: 8px; }
+  .pers-impr .pers-table tbody td { height: auto; padding: 1px 2px; border-bottom: 1px solid #e5e7eb; }
+  .pers-impr .pers-table tr { break-inside: avoid; }
+  .pers-impr col.pers-col-actions { width: 0 !important; }
+  .pers-impr th.pers-col-actions,
+  .pers-impr td.pers-col-actions { display: none !important; }
+  .pers-impr td.pp-txt > input,
+  .pers-impr td.pp-txt > select { display: none !important; }
+  .pers-impr td.pp-txt::after {
+    content: attr(data-pp-texte);
+    display: inline-block;
+    padding: 0 3px;
+    border-radius: 3px;
+    background: var(--pp-bg);
+    color: var(--pp-fg);
+    font-weight: var(--pp-fw);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pers-impr .pers-table button.btn-ghost { display: none !important; }
+}

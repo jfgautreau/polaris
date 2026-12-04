@@ -14,6 +14,7 @@ import SupprimerPersonne from "./SupprimerPersonne";
 import BandeauErreur from "@/components/BandeauErreur";
 import { normaliseNom, normalisePrenom } from "@/lib/noms";
 import AbsencesModal from "./AbsencesModal";
+import ImpressionPersonnel from "./ImpressionPersonnel";
 import { AbsenceIcon, GearIcon } from "@/components/icons";
 import { etatDepart } from "@/lib/absences-periodes";
 import { statutALaDate, libelleStatut, couleurStatut, type StatutPersonne } from "@/lib/personne-statut";
@@ -512,7 +513,7 @@ const LignePersonne = memo(function LignePersonne({
               style={{ ...inp, textOverflow: "ellipsis" }}
             />
           </td>
-          <td style={{ whiteSpace: "nowrap", textAlign: "center" }}>
+          <td className="pers-col-actions" style={{ whiteSpace: "nowrap", textAlign: "center" }}>
             <button type="button" className="iconbtn" title={`Fiche : informations, poste fixe${canRgpd ? ", RGPD" : ""}${r.poste_fixe_id ? " · poste fixe défini 📌" : ""}`} onClick={() => actions.ouvrirFiche(r)} style={r.poste_fixe_id ? { boxShadow: "inset 0 0 0 2px #6366f1" } : undefined}><GearIcon /></button>
             <input type="checkbox" checked={selected} onChange={() => actions.basculerSel(r.id)} disabled={!selected && selPlein} title="Sélectionner pour fusionner (2 max)" style={{ width: "auto", marginLeft: 6, verticalAlign: "middle" }} />
           </td>
@@ -952,9 +953,19 @@ export default function PersonnelEditor({
   const Cols = () => (
     <colgroup>
       {cols.map((c) => <col key={c.key} style={{ width: `${c.w}%` }} />)}
-      {(canEdit || canRgpd) && <col style={{ width: "5.5%" }} />}
+      {(canEdit || canRgpd) && <col className="pers-col-actions" style={{ width: "5.5%" }} />}
     </colgroup>
   );
+  // Impression : cadre du tableau et rappel des filtres en tête de page.
+  const cadreImpression = useRef<HTMLDivElement>(null);
+  const filtresImprimes = [
+    statutFilter === "" ? "Tous statuts" : libelleStatut(statutFilter as StatutPersonne),
+    incompletFilter ? "Fiches incomplètes" : "",
+    contratFilter ? `Contrat ${types.find((t) => t.code === contratFilter)?.libelle ?? contratFilter}` : "",
+    atelierFilter ? `Service ${ateliers.find((a) => a.id === atelierFilter)?.nom ?? ""}` : "Tous services",
+    equipeFilter ? `Équipe ${equipes.find((e) => e.id === equipeFilter)?.nom ?? ""}` : "",
+    gq ? `Recherche « ${gq} »` : "",
+  ].filter(Boolean).join(" · ");
   const tableStyle: React.CSSProperties = { width: "100%", tableLayout: "fixed", margin: 0, borderCollapse: "collapse" };
 
   // Actions passées à chaque ligne. Perf (React Compiler, 2026-09-28) : leur
@@ -997,14 +1008,14 @@ export default function PersonnelEditor({
   return (
     <>
       {erreur && (
-        <div className="headband" style={{ paddingTop: 12, paddingBottom: 0 }}>
+        <div className="headband noprint" style={{ paddingTop: 12, paddingBottom: 0 }}>
           <BandeauErreur message={erreur} />
         </div>
       )}
       {/* En-tete en deux lignes, commun a Personnel / Matrice / Habilitations.
           Ligne 1 : titre · recherche · nombre de personnes.
           Ligne 2 : actions a gauche · filtres Statut et Contrat a droite. */}
-      <div className="headband headband-top">
+      <div className="headband headband-top noprint">
         <div className="hb-l1">
           <PageTitle module="personnel">Personnel</PageTitle>
           <span className="hb-search">
@@ -1094,8 +1105,10 @@ export default function PersonnelEditor({
           </span>
         </div>
 
-        {/* 2e ligne de filtres : Service (atelier) et Équipe. */}
+        {/* 2e ligne de filtres : Service (atelier) et Équipe ; à gauche, sous
+            « Ajouter », l'imprimante (tableau tel qu'il est filtré). */}
         <div className="hb-l2">
+          <ImpressionPersonnel cadre={cadreImpression} />
           <span className="hb-fin">
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Service</span>
@@ -1122,10 +1135,15 @@ export default function PersonnelEditor({
         </div>
       </div>
 
-      {/* La grille occupe toute la largeur de la fenêtre. */}
-      <div className="gridband">
+      {/* La grille occupe toute la largeur de la fenêtre. À l'impression : titre
+          avec les filtres, tableau en petit et à la ligne (ImpressionPersonnel). */}
+      <div className="gridband pers-impr print-flow" ref={cadreImpression}>
+      <div className="printonly pp-titre">
+        <strong>Personnel</strong> — {filtresImprimes} — {filtered.length} personne{filtered.length > 1 ? "s" : ""}
+        <span className="pp-edition" style={{ float: "right" }} />
+      </div>
       {/* Tableau 1 (fixe) : entetes + recherche + creation */}
-      <div className="card" style={{ padding: "6px 10px", overflowY: "auto", scrollbarGutter: "stable" }}>
+      <div className="card pers-entete" style={{ padding: "6px 10px", overflowY: "auto", scrollbarGutter: "stable" }}>
         <table className="pers-table" style={tableStyle}>
           <Cols />
           <thead>
@@ -1138,7 +1156,7 @@ export default function PersonnelEditor({
                   </div>
                 </th>
               ) : <th key={c.key} style={{ whiteSpace: "nowrap", ...(TIGHT.has(c.key) ? tightPad : {}) }}>{c.label}</th>)}
-              {(canEdit || canRgpd) && <th />}
+              {(canEdit || canRgpd) && <th className="pers-col-actions" />}
             </tr>
           </thead>
         </table>
