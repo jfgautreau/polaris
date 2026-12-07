@@ -842,6 +842,11 @@ naturelle (`thead { display: table-header-group }`, `tr { break-inside: avoid }`
 saut de page par bloc. La mise à l'échelle mesurée (`ajusterFeuille`) reste réservée à ce qui
 DOIT tenir sur une feuille (plan de Placement), et se calcule bloc par bloc.
 
+**Révisé le 2026-12-03 (décision utilisateur)** : à l'intérieur d'UN service, les feuilles
+Matin / Après-midi / Nuit partagent désormais la même échelle (la plus petite des échelles
+optimales, police plafonnée à 12 pt) — même police, mêmes colonnes, blanc en bas de la feuille
+la moins chargée. Entre services, la règle ci-dessus tient toujours : chaque service a la sienne.
+
 ## L51 — Ne jamais enchaîner un commit derrière `vitest | grep`
 **Contexte** : 2026-10-09, `npx vitest run | grep -E "Tests|failed" && git commit … && git push`.
 Deux tests de garde échouaient (admin-client / isolation-site), mais le `grep` trouvait le

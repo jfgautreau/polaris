@@ -100,6 +100,12 @@ menu suit l'écriture, pas la lecture.
   postes en attente partent. Les PDF partent de `groups` (seule « Impr. » décide) ; leurs
   occupants sont « placés », donc hors du compteur « à placer ».
 
+## Personnel — impression (`ImpressionPersonnel`, 2026-12-04)
+- Imprimante sous « + Ajouter » : imprime le tableau tel qu'il est filtré. Au `beforeprint`,
+  chaque champ est remplacé par son texte (`data-pp-texte`, couleurs des pastilles reprises),
+  l'en-tête est cloné, colonnes d'action masquées, page réduite pour ne rien rogner ;
+  `afterprint` défait tout. Colonnes étroites (TP, pointure) centrées.
+
 ## Personnel — Cycle de vie (`CycleDeVieModal`)
 - Arrivée, départ prévu et statut sont **dérivés des contrats** (`contrat_periode`) ; le
   statut bascule par `rafraichir_statuts_personnes()` (cf. L48).
@@ -227,6 +233,14 @@ Priorité d'affichage de l'horaire (TV) : **exception ponctuelle > temps partiel
   du poste (`excLabel(e, std)`), même règle que `src/lib/horaires.ts`. L'horaire du poste
   tient compte de la place (`horaireCase`, calculé serveur) et de la variante après une nuit
   (`horaireApresNuit`, par date).
+- **Bouton TV** (2026-12-04) : toujours visible (plus seulement avec un service choisi), ouvre
+  l'index `/affichage?retour=<filtres>` ; `retour` (`src/lib/retour-planning.ts`, clés bornées :
+  semaine, atelier, quart, equipe, vue, search, cond, par, interim, pend) suit l'impression, l'écran TV
+  et l'Affichage par poste ; « ‹ Retour au Planning » rend les filtres.
+- Filtre de personnes : libellé « Intérim » (ex-« INT »).
+- **TP calculé** (semaine non initialisée) : non déplaçable ; l'infobulle le dit et renvoie au
+  bouton « TP + pré-affectation » de la semaine (2026-12-04). Règle inchangée : un TP matérialisé
+  ne se dépose que sur une case vide (décision utilisateur, « rien ne change »).
 - **Vue « Par poste »** (`?par=poste`, 2026-10-07) — spec `tasks/planning-par-poste.md`.
   Bascule `VueBascule` (SlideSwitch) à **gauche de la recherche** dans les deux vues (prop
   `gauche`) ; `par` propagé par `QuartSelector`, `AtelierFilter` et l'`extra` des
@@ -428,7 +442,7 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   Nuit ; section vide non imprimée) de chaque service (`.aff-feuille`, `break-before: page`),
   en-tête fixe (numéro de semaine ISO en gros, service, section) et pied (légende). Chaque
   section est mise à l'échelle **séparément** au `beforeprint` (`FeuillesImpression`,
-  gabarit `feuilles-impression.ts`, feuille ≈ zone imprimable) — jamais d'échelle commune (cf. L50).
+  gabarit `feuilles-impression.ts`, feuille ≈ zone imprimable) — échelle commune aux feuilles d'UN même service depuis le 2026-12-03, jamais entre services (cf. L50 révisée).
   Section dense : largeur de mise en page cherchée par **dichotomie** jusqu'au croisement
   `L/w = H/h` (remplit largeur ET hauteur ; une liste de largeurs fixes laissait des marges).
   Section courte : largeur jamais sous 260 + 120 px par jour (sinon noms de poste hachés puis
@@ -437,6 +451,21 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   globale des rapports (`td { padding: 1.5px 6px !important }`) rendait les rangées imprimées plus
   basses que la mesure écran → marge blanche en bas des pages denses. Impression en A4 : même
   rapport largeur/hauteur que l'A3, Chrome réduit la page entière (×0,71) si l'échelle est « par défaut ».
+- **Échelle par service** (2026-12-03, révise L50) : les feuilles Matin / Après-midi / Nuit d'un
+  même service prennent la même échelle (la plus petite des optimales), blanc en bas des moins
+  chargées ; police plafonnée à **12 pt** (`POLICE_MAX_PT`, `FeuillesImpression.tsx`).
+- **Horaire modifié en gras** (2026-12-03) : un horaire venant de la pendule (`horaire_exception`)
+  s'affiche en gras, légende « en gras = horaire modifié ».
+- **Absence à motif démasqué** (0098 ; complété le 2026-12-04) : libellé du motif, horaire de la
+  pendule (gras) et commentaire — pendule, à défaut `absence.commentaire` de la période (lu par
+  `placement.absence_id`, liste courte bornée au site). Motif masqué = « Absence » seul.
+- **Affichage par poste** (2026-12-04, `/affichage/par-poste`) : section de l'index sous
+  l'Affichage couloir (services cochés + date de référence). Semaine de la date, une feuille A4
+  paysage par service × quart (quart sauté s'il est inactif toute la semaine ou sans poste qui
+  tourne) ; rangées par `attribuerRangees` (mêmes places que la vue Par poste du Planning),
+  toutes les places même vides, nom + prénom, intérim en jaune, « – » les jours fermés,
+  samedi / dimanche seulement s'ils portent une affectation, pied « places tenues / besoin »
+  (postes en attente exclus). Impression lancée au chargement (`ImpressionAuto`).
 - **Boutons de retour** (2026-11-05) : « ‹ Services » sur l’écran TV, « ‹ Choix des services » sur
   l’impression, « ‹ Retour à <nom de l’application> » (lien vers `/`) sur le choix des services — écrans sans menu.
 - **Roster** (2026-11-05, révisé le même jour) : **seules** les personnes ayant au moins une
@@ -478,6 +507,13 @@ partagé, styles `.kpi / .report-* / .navcard / .barrow` + `@media print` (PDF).
   dernière photo (agence, semaine), enregistre la nouvelle, purge > 8 semaines, rend les retirés nommés ;
   le navigateur surligne en jaune fluo (`xlsxInterim(…, { comparaison })`). Échec réseau → fichier sans
   surlignage + message. L'Excel global n'est ni comparé ni photographié.
+- **Motifs démasqués dans la synthèse intérim** (2026-12-04) : une absence d'intérimaire dont le
+  motif est démasqué (Param. RH, `masque_affichage = false`, même règle que la TV) devient une
+  case `absence: true` de `chargerHorairesInterim` : libellé du motif, horaire de la pendule,
+  commentaire (pendule, à défaut celui de la période). Écran, PDF (« Formation : 08:00-16:00 ·
+  commentaire ») et Excel. Elle compte comme une case : un intérimaire en formation toute la
+  semaine passe au tableau de son agence ; la première extraction Excel après le 2026-12-04 les
+  surligne comme changées.
 
 ## Plateforme multi-site (`/platform`)
 Réservé aux `app_user.est_super_admin`. Layout dédié (fond gris, header noir, sans

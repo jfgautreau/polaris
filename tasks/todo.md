@@ -1,6 +1,6 @@
 # Reste à faire — Polaris
 
-> État au 2026-11-27. Migrations appliquées jusqu'à **0099**.
+> État au 2026-12-07. Migrations appliquées jusqu'à **0099**.
 > Ce fichier ne garde que ce qui reste ouvert ; le détail de ce qui est fait est dans
 > `git log` (et l'en-tête de chaque migration).
 
@@ -63,6 +63,14 @@
 - [ ] **Affichage** : motif démasqué (« Formation » + commentaire) ; lien TV du Planning en
       semaine entière, retour au Planning avec quart et équipe.
 
+## À vérifier sur le terrain (lot du 2026-12-04)
+- [ ] **Synthèse intérim** : un intérimaire en Formation (motif démasqué) apparaît avec horaire
+      de la pendule et commentaire, à l'écran, dans le PDF et l'Excel agence.
+- [ ] **Affichage par poste** : impression A4 paysage d'un service, une page par quart.
+- [ ] **Impression TV** : feuilles d'un service à la même échelle, texte ≤ 12 pt, lisible en fab.
+- [ ] **Personnel** : impression du tableau filtré (pastilles, colonnes centrées, rien de rogné).
+- [ ] **Référentiel** : plus d'ascenseur horizontal (colonnes N° rot, quarts abrégés, catégorie).
+
 ## Base de données
 - [ ] Table `import_absence_personne` inutilisée depuis le retrait de l'import des absences RH
       (2026-11-05) : la supprimer par une migration une fois le retrait confirmé.
@@ -75,7 +83,8 @@
 ## Planning « Par poste »
 Spécification : `tasks/planning-par-poste.md`.
 - [ ] Mesurer la fluidité au Bignon (99 postes) ; virtualiser les rangées si besoin.
-- [ ] **Plus tard** : impression A3 paysage de la vue par poste.
+- [x] Impression de la vue par poste : faite le 2026-12-04 en A4 paysage, depuis l'index de
+      l'Affichage (« Affichage par poste »), pas de bouton au Planning (demande utilisateur).
 - [ ] **Plus tard** : glisser-déposer d'une barre.
 
 ## Visites médicales (module RH)
@@ -160,6 +169,12 @@ Reste, par ordre d'impact :
       du Planning ? (question posée le 2026-11-27, sans réponse.)
 - [ ] **» des absences réservé à certains motifs** : possible par une case par motif dans
       Param. RH (proposé le 2026-11-27 ; aujourd'hui ouvert à tous les motifs).
+
+- [ ] **Objectif CDT de Julien (Condi)** — spécification validée le 2026-12-03, **attend le
+      « go »** : saisie quotidienne jour × quart dans l'Ordonnancement, droit dédié « Objectifs
+      CDT » (tout le site), Condi seulement, case vide = pas d'objectif, NON ajouté au Besoin
+      (ligne « CDT 3/4 » seule dans le bilan du Planning), nouvelle table → migration 0100.
+      Option liée : correction du surnombre.
 
 ## Rappels
 - Tests et build avant chaque commit, en lisant leur **code de sortie** (pas de
