@@ -11,10 +11,14 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
 
 ## Stack & emplacements
 - `C:\dev\planning-usine` · remote `github.com/jfgautreau/polaris` · branche **main**.
-- **Next.js 16** (App Router, RSC + server actions) · React 19 · TypeScript · **Supabase**
-  (Postgres + Auth + RLS) · **Vercel** (push `main` → build auto, région `cdg1`).
+- **Next.js 16.5** (App Router, RSC + server actions) · React 19.3 · TypeScript 5 · **Supabase**
+  (Postgres + Auth + RLS, supabase-js 2.120, `@supabase/ssr` 0.10) · **Vercel** (push `main` →
+  build auto, région `cdg1`). Versions exactes figées pour `next` / `react` / `react-dom`.
+  Montées majeures écartées (2026-12-07) : TypeScript 7, Vitest 5, `@supabase/ssr` 0.12 (à faire
+  à part, connexion testée), `@types/node` à aligner sur le Node de Vercel (pas 26).
 - Scripts : `npm run dev` · `npm run build` · `npm test` (Vitest). Sur ce poste (Windows ARM),
-  Turbopack est indisponible : `npx next build --webpack`.
+  Turbopack est indisponible : `npx next build --webpack`. Le SWC natif y est bloqué par Windows :
+  le build tourne en WASM — **à chaque nouvelle version de Next**, cf. `lessons.md` L68.
 
 ## Règles de travail (non négociables)
 1. **Build avant tout commit.** Pas de config ESLint : le build ne signale PAS le code

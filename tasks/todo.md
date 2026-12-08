@@ -119,6 +119,10 @@ Spécification : `tasks/planning-par-poste.md`.
 - [ ] Pistes de l'audit du 2026-11-03 : Personnel lisant le référentiel par les caches de
       `refdata` (comme le Planning) ; index `placement (site_id, jour)` à confirmer par un
       EXPLAIN avant migration.
+- [ ] **Montées de version écartées le 2026-12-07** (mineures faites : Next 16.5.0, React 19.3.1,
+      supabase-js 2.120) : `@supabase/ssr` 0.10 → 0.12 (gère les cookies de connexion : à faire seule,
+      connexion testée), Vitest 5, TypeScript 7 (nouveau compilateur, aucun gain en ligne),
+      `@types/node` à aligner sur le Node du projet Vercel (22 ou 24). Audit npm : 0 vulnérabilité.
 
 ## Consommation Supabase (analyse du 2026-10-14)
 Quota gratuit « Log Ingestion » de 1 Go/mois (0,77 Go au 14/10) : une ligne de journal par

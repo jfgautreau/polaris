@@ -1020,3 +1020,16 @@ source dans `node_modules/next/dist` avant de s'appuyer dessus ; (2) pas de cach
 côté navigateur sans invalidation à l'écriture : `staleTimes` et le garde-fou sont retirés,
 chaque navigation relit la page ; (3) devant un symptôme « périmé puis juste après F5 »,
 vérifier que le garde-fou s'exécute réellement avant d'en changer les réglages.
+
+## L68 — Nouvelle version de Next : le build local échoue faute de SWC WASM
+**Contexte** : 2026-12-07, montée Next 16.4.6 → 16.5.0. Sur ce poste (Windows ARM), une
+stratégie Windows (Application Control) bloque `@next/swc-win32-arm64-msvc` : Next se replie sur
+`@next/swc-wasm-nodejs`, qu'il télécharge une fois par version dans `%LOCALAPPDATA%\next-swc`.
+Le téléchargement a échoué (`spawn npm ENOENT` depuis Git Bash) et a laissé un dossier VIDE
+`node_modules/next/wasm/@next/swc-wasm-nodejs`, que Next prend ensuite pour « déjà téléchargé » :
+« Failed to load SWC binary for win32/arm64 », même depuis PowerShell. Rien de cassé dans le code,
+Vercel non concerné.
+**Règle** : après une montée de Next, dans `%LOCALAPPDATA%\next-swc` :
+`npm pack @next/swc-wasm-nodejs@<version>`, renommer `next-swc-wasm-nodejs-<v>.tgz` en
+`swc-wasm-nodejs-<v>.tgz`, supprimer `node_modules/next/wasm`, relancer le build. Ne jamais
+contourner le blocage Windows lui-même.
