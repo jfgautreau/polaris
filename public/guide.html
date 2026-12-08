@@ -1372,6 +1372,7 @@
             <tbody>
               <tr><td><span style="background:#fef2f2;color:#991b1b;padding:1px 6px;border-radius:4px">fond rouge clair</span></td><td><strong>Hors compétence</strong> : niveau inférieur au minimum du poste (texte bordeaux).</td></tr>
               <tr><td><span style="outline:2px solid #dc2626;outline-offset:-2px;padding:1px 6px;border-radius:4px">encadré rouge</span></td><td><strong>Placement forcé</strong> : il manque une habilitation exigée par le poste. L'info-bulle dit laquelle.</td></tr>
+              <tr><td><span style="box-shadow:inset 0 0 0 2px #ea580c;padding:1px 6px;border-radius:4px">encadré orange</span></td><td><strong>Coupure de 11 h non respectée</strong> : moins de 11 h de repos réel entre la fin de la journée de la veille (ou du lendemain) et celle-ci. L'info-bulle donne le repos et le jour en cause. Le week-end non travaillé compte : du vendredi soir au lundi matin, rien à signaler. Une nouvelle affectation (ou un horaire saisi à la pendule) qui créerait ce cas est <strong>refusée</strong>, avec le détail ; la recopie, la copie du Placement et le pré-remplissage sautent la case et la signalent. Seuls les horaires complets (début et fin) sont contrôlés.</td></tr>
               <tr><td><span style="background:#fffbeb;color:#92400e;padding:1px 6px;border-radius:4px">fond jaune</span></td><td><strong>Sur-effectif</strong> : plus de personnes que l'effectif requis sur ce poste ce jour (texte marron).</td></tr>
               <tr><td><span style="color:#dc2626;font-weight:800">✕</span> petite croix rouge</td><td><strong>Restriction</strong> médicale ou physique sur ce poste.</td></tr>
               <tr><td>couleur du motif</td><td>Une <strong>absence</strong> (CP, maladie, formation…), avec la couleur choisie dans Param. RH.</td></tr>
@@ -1452,7 +1453,7 @@
           <strong>+ Bilan</strong> déplie, en tête de grille, pour chaque jour : le <strong>Besoin</strong>, les <strong>Présents</strong>, le
           <strong>Delta</strong>, puis présents sur requis par catégorie (managers, conducteurs, opérateurs), une ligne <strong>poste au choix</strong> (menu déroulant : CDT par exemple,
           présents sur requis de ce poste ; le choix est gardé sur ce poste de travail), et les
-          <strong>Alertes</strong> : pastille rouge = cases hors compétence, pastille jaune = postes en sur-effectif. Un clic sur une
+          <strong>Alertes</strong> : pastille rouge = cases hors compétence, pastille jaune = postes en sur-effectif, pastille orange = coupure de 11 h non respectée. Un clic sur une
           pastille <strong>surligne</strong> les cases concernées ce jour-là. Le bouton devient « − Bilan » pour replier.
         </p>
 
@@ -1597,7 +1598,7 @@
         <h3>Imprimer</h3>
         <p>Trois sorties, toutes ajustées pour tenir sur une page (paysage ou portrait, ce qui imprime le plus grand) :</p>
         <ul>
-          <li><strong>PDF Manager</strong> (A4) — le plan, avec le surnombre et le hors compétence en couleur, et la colonne
+          <li><strong>PDF Manager</strong> (A4) — le plan, avec le surnombre et le hors compétence en couleur, « ⚠ 11 h » après le nom d'une personne dont la coupure de 11 h n'est pas respectée, et la colonne
             « Absents / TP du jour ».</li>
           <li><strong>PDF pour Affich.</strong> (A3) — la feuille du couloir : le plan, chaque ligne qui tourne dans sa couleur
             (les lignes à l'arrêt en gris), les numéros vides et les commentaires du jour, et les absents des seuls
@@ -1951,6 +1952,7 @@
               <tr><td><span style="background:#fde68a;color:#92400e;padding:1px 6px;border-radius:4px;font-weight:600">Jaune vif</span></td><td>Partout</td><td>Intérimaire (contrat avec agence).</td></tr>
               <tr><td><span style="background:#fef2f2;color:#991b1b;padding:1px 6px;border-radius:4px">Fond rouge clair</span></td><td>Planning, Placement</td><td>Hors compétence.</td></tr>
               <tr><td><span style="outline:2px solid #dc2626;outline-offset:-2px;padding:1px 6px;border-radius:4px">Encadré rouge</span></td><td>Planning, Placement</td><td>Placement forcé : habilitation manquante.</td></tr>
+              <tr><td><span style="box-shadow:inset 0 0 0 2px #ea580c;padding:1px 6px;border-radius:4px">Encadré orange</span></td><td>Planning, Placement</td><td>Coupure de 11 h non respectée avec la veille ou le lendemain.</td></tr>
               <tr><td><span style="background:#fffbeb;color:#92400e;padding:1px 6px;border-radius:4px">Fond jaune pâle</span></td><td>Planning</td><td>Sur-effectif sur le poste.</td></tr>
               <tr><td><span style="border:2px solid #f59e0b;background:#fffbeb;color:#92400e;padding:1px 6px;border-radius:4px">Tuile à cadre orange</span></td><td>Placement</td><td>Sureffectif : plus de monde que requis sur le poste (« 3/2 »), y compris sur une ligne fermée par l'ordo (« 1/0 »).</td></tr>
               <tr><td><span style="color:#dc2626;font-weight:800">✕ rouge</span></td><td>Matrice, Planning</td><td>Restriction sur le poste.</td></tr>

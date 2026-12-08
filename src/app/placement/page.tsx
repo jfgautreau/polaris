@@ -29,6 +29,8 @@ import { addMonthsIso } from "@/lib/habilitations";
 import { estAuTravailLe, deriverArriveeDepart } from "@/lib/personne-statut";
 import { horaireTxt, dowLundi, type HM, type TpCfg, type HorairePlace } from "@/lib/horaires";
 import { chargerNuitsAvant } from "@/lib/nuit-avant-data";
+import { chargerContexteCoupure, defautsEnregistres, joursEtendus } from "@/lib/coupure-data";
+import { texteDefaut } from "@/lib/coupure";
 import PlacementBoard from "./PlacementBoard";
 import type { MiseEnPage, PdfPlacement } from "@/lib/mise-en-page-pdf";
 import QuartBandeau from "../planning/QuartBandeau";
@@ -517,6 +519,26 @@ export default async function PlacementPage({
     if (h) heures[r.personne_id] = h;
   }
 
+  // Coupure de 11 h non respectée (2026-12-08) avec la veille ou le lendemain :
+  // placements et pendules du jour déjà lus ; seuls la veille et le lendemain sont
+  // relus (tout le site, deux jours). Personne -> valeur de sa case + texte.
+  const ctxCoupure = await chargerContexteCoupure(supabase, {
+    siteId: profile.siteId,
+    quarts,
+    isos: joursEtendus([jour]),
+    deja: {
+      isos: [jour],
+      lignes: (plD ?? []).map((r) => ({ ...r, jour })),
+      exc: (hexD ?? []).map((e) => ({ personne_id: e.personne_id, jour, debut: e.debut, fin: e.fin })),
+    },
+  });
+  const coupures: Record<string, { v: string; texte: string }> = {};
+  for (const [k, defauts] of defautsEnregistres(ctxCoupure, [jour])) {
+    const pid = k.slice(0, k.indexOf(":"));
+    const v = placeInit[pid];
+    if (v) coupures[pid] = { v, texte: defauts.map(texteDefaut).join(" ; ") };
+  }
+
   // Niveau de competence par (personne, poste) pour l'aide au placement.
   const matrice: Record<string, number> = {};
   for (const r of mat) matrice[`${r.personne_id}:${r.poste_id}`] = r.niveau_actuel;
@@ -616,6 +638,7 @@ export default async function PlacementPage({
         numeroInit={numeroInit}
         commentaires={commentaires}
         heures={heures}
+        coupures={coupures}
         title={<PageTitle module="placement" style={{ fontSize: 20 }}>Placement</PageTitle>}
         jour={jour}
         quart={quart}

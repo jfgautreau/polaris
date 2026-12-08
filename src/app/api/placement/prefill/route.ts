@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { chargerContexteCoupure, defautsAffectation, joursEtendus, type LigneCoupure } from "@/lib/coupure-data";
+import { texteDefaut } from "@/lib/coupure";
 import { avecLotJournal } from "@/lib/journal-contexte";
 import { getAdminClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
@@ -504,6 +506,51 @@ async function traiterPOST(req: NextRequest) {
     }
   }
 
+  // ---------- Coupure de 11 h (2026-12-08) ----------
+  // Un titulaire dont l'affectation casserait la coupure avec la veille ou le
+  // lendemain (déjà saisis, ou posés par ce même pré-remplissage) n'est PAS placé
+  // ce jour-là, et c'est signalé (`coupures`). Ordre chronologique : un jour
+  // écarté ne compte plus pour les suivants.
+  const coupures: { personne: string; poste: string; semaine: string; raison: string }[] = [];
+  if (posteRows.length) {
+    const ctxCoupure = await chargerContexteCoupure(supabase, {
+      siteId,
+      quarts,
+      isos: joursEtendus(semaines.flatMap((x) => x.isosOuvres)),
+    });
+    const versLigne = (r: Record<string, unknown>): LigneCoupure => ({
+      personne_id: String(r.personne_id),
+      jour: String(r.jour),
+      poste_id: String(r.poste_id),
+      quart_code: (r.quart_code as string | null) ?? null,
+      numero_rotation: (r.numero_rotation as string | null) ?? null,
+      motif_absence_id: null,
+    });
+    const posees = new Map(posteRows.map((r) => [`${r.personne_id}:${r.jour}`, r]));
+    const nomDe = new Map(cibles.map((p) => [p.id, { nom: `${p.nom} ${p.prenom}`, poste: p.poste?.nom ?? "?" }]));
+    const lundiDe = new Map(semaines.flatMap((x) => x.isosTous.map((iso) => [iso, x.monday] as const)));
+    for (const r of [...posteRows].sort((a, b) => String(a.jour).localeCompare(String(b.jour)))) {
+      const pid = String(r.personne_id);
+      const defauts = defautsAffectation(ctxCoupure, versLigne(r), (iso) => {
+        const n = posees.get(`${pid}:${iso}`);
+        return n ? versLigne(n) : undefined;
+      });
+      if (!defauts.length) continue;
+      posees.delete(`${pid}:${r.jour}`);
+      const qui = nomDe.get(pid);
+      coupures.push({
+        personne: qui?.nom ?? "?",
+        poste: qui?.poste ?? "?",
+        semaine: lundiDe.get(String(r.jour)) ?? "",
+        raison: `${String(r.jour).split("-").reverse().join("/")} — ${defauts.map(texteDefaut).join(" ; ")}`,
+      });
+    }
+    if (coupures.length) {
+      const gardees = new Set(posees.values());
+      for (let i = posteRows.length - 1; i >= 0; i--) if (!gardees.has(posteRows[i])) posteRows.splice(i, 1);
+    }
+  }
+
   // Insertions (jamais d'écrasement) : TP puis postes fixes.
   const rows = [...tpRows, ...posteRows];
   if (rows.length) {
@@ -557,6 +604,7 @@ async function traiterPOST(req: NextRequest) {
     tp: tpRows.length,
     fixe: posteRows.length,
     nonPlaces,
+    coupures,
     numerotes,
     completes: majNumeros.reduce((n, m) => n + m.jours.length, 0),
     sansNumero,

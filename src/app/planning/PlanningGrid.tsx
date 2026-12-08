@@ -39,7 +39,18 @@ type Group = { ligneNom: string; ligneId: string; atelierNom?: string; postes: P
 // jamais dire pourquoi : `alertes` porte alors un message generique. Les deux
 // arrivent par le meme 428 et la meme modale — une seule confirmation suffit.
 type Refus = { manquantes: string[]; alertes: string[] };
-type ResultatEcriture = { ok: true } | { ok: false; refus: Refus | null };
+// `message` : refus expliqué par le serveur (422 : coupure de 11 h, hors contrat,
+// hors cycle…), affiché tel quel ; `coupure` = refus pour la coupure de 11 h.
+type ResultatEcriture = { ok: true } | { ok: false; refus: Refus | null; message?: string; coupure?: boolean };
+async function lireMessage(res: Response): Promise<ResultatEcriture> {
+  const j = (await res.json().catch(() => ({}))) as { error?: string; coupure?: unknown };
+  return {
+    ok: false,
+    refus: null,
+    message: res.status === 422 && typeof j.error === "string" ? j.error : undefined,
+    coupure: Array.isArray(j.coupure),
+  };
+}
 async function lireRefus(res: Response): Promise<Refus> {
   const j = (await res.json().catch(() => ({}))) as { manquantes?: string[]; alertesRh?: string[] };
   return {
@@ -56,7 +67,7 @@ async function envoyerCase(body: Record<string, unknown>): Promise<ResultatEcrit
     });
     if (res.ok) return { ok: true };
     if (res.status === 428) return { ok: false, refus: await lireRefus(res) };
-    return { ok: false, refus: null };
+    return await lireMessage(res);
   } catch {
     return { ok: false, refus: null };
   }
@@ -70,7 +81,7 @@ async function envoyerDeplacement(body: Record<string, unknown>): Promise<Result
     });
     if (res.ok) return { ok: true };
     if (res.status === 428) return { ok: false, refus: await lireRefus(res) };
-    return { ok: false, refus: null };
+    return await lireMessage(res);
   } catch {
     return { ok: false, refus: null };
   }
@@ -111,6 +122,8 @@ type ContexteGrille = {
   horaireStd: Record<string, { debut: string; fin: string }>;
   horaireApresNuit: Record<string, { debut: string; fin: string }>;
   horaireCase: Record<string, { debut: string; fin: string }>;
+  /** Coupure de 11 h non respectée (calcul serveur) : « pid:iso » -> valeur de la case au chargement + texte. */
+  coupure: Record<string, { v: string; texte: string }>;
   formationMotifId: string | null;
   posteLabel: Record<string, string>;
   posteLabelAll: Record<string, string>;
@@ -210,7 +223,7 @@ const LignePlanning = memo(function LignePlanning({
   overIso: string | null;
   excAtIso: string | null;
   draft: Brouillon | null;
-  highlight: { iso: string; type: "hc" | "over" } | null;
+  highlight: { iso: string; type: "hc" | "over" | "coupure" } | null;
   exc: Record<string, { debut: string; fin: string; motif: string }>;
   todayIso: string;
   ctx: ContexteGrille;
@@ -304,7 +317,10 @@ const LignePlanning = memo(function LignePlanning({
           : [];
         // Surlignage : cette case correspond-elle au type d'anomalie selectionne ce jour-la ?
         const hiActive = highlight?.iso === d.iso;
-        const matchHi = !!hiActive && ((highlight!.type === "hc" && alert) || (highlight!.type === "over" && over));
+        // Coupure de 11 h : repérée au chargement ; tant que la case garde sa valeur.
+        const coupureCase = ctx.coupure[kCell];
+        const coupure = coupureCase && coupureCase.v === v ? coupureCase.texte : "";
+        const matchHi = !!hiActive && ((highlight!.type === "hc" && alert) || (highlight!.type === "over" && over) || (highlight!.type === "coupure" && coupure !== ""));
         const dimHi = !!hiActive && !matchHi;
         // Info-bulle de la case, calculée hors JSX : le React Compiler ne sait pas
         // (encore) analyser une expression « [ternaires…].join() || undefined ».
@@ -315,6 +331,7 @@ const LignePlanning = memo(function LignePlanning({
           infoCompetence,
           manque.length ? `⚠ Placement forcé — habilitation manquante : ${manque.join(", ")}` : "",
           over ? `Sur-effectif (${overN}/${ctx.effectif[`${d.quart}:${v}`] ?? 0})` : "",
+          coupure ? `⚠ Coupure de 11 h non respectée : ${coupure}` : "",
           ...excInfo,
         ].filter(Boolean).join(" · ");
         return (
@@ -348,6 +365,8 @@ const LignePlanning = memo(function LignePlanning({
               position: "relative",
               outline: isOver ? "2px dashed #4f46e5" : undefined,
               outlineOffset: isOver ? -2 : undefined,
+              // Coupure de 11 h non respectée : encadré orange intérieur.
+              boxShadow: coupure ? "inset 0 0 0 2px #ea580c" : undefined,
               ...sep(d),
             }}
             title={titreCase === "" ? undefined : titreCase}
@@ -567,6 +586,7 @@ export default function PlanningGrid({
   horaireStd = {},
   horaireApresNuit = {},
   horaireCase = {},
+  coupure = {},
   formationMotifId = null,
   weekNav = null,
   initialSearch,
@@ -620,6 +640,8 @@ export default function PlanningGrid({
   horaireStd?: Record<string, { debut: string; fin: string }>; // `${quart}:${poste}:${dow}` -> horaire par defaut
   horaireApresNuit?: Record<string, { debut: string; fin: string }>; // `${quart}:${poste}:${iso}` -> après une nuit (0087)
   horaireCase?: Record<string, { debut: string; fin: string }>; // `${personne}:${iso}` -> horaire de la place occupée (0088)
+  // Coupure de 11 h non respectée (2026-12-08, src/lib/coupure.ts) : `${personne}:${iso}` -> valeur de la case + texte.
+  coupure?: Record<string, { v: string; texte: string }>;
   formationMotifId?: string | null; // motif "Formation" -> pendule active (horaires + sujet)
   weekNav?: React.ReactNode;
   /** Recherche initiale (portee par l'URL, pour survivre a la navigation). */
@@ -642,8 +664,8 @@ export default function PlanningGrid({
   // Semaine (lundi) dont le pré-remplissage « postes fixes » est en cours.
   const [prefillWk, setPrefillWk] = useState<string | null>(null);
   // Surlignage d'un type d'anomalie pour un jour donne (clic sur une puce d'en-tete).
-  const [highlight, setHighlight] = useState<{ iso: string; type: "hc" | "over" } | null>(null);
-  const toggleHi = (iso: string, type: "hc" | "over") =>
+  const [highlight, setHighlight] = useState<{ iso: string; type: "hc" | "over" | "coupure" } | null>(null);
+  const toggleHi = (iso: string, type: "hc" | "over" | "coupure") =>
     setHighlight((h) => (h && h.iso === iso && h.type === type ? null : { iso, type }));
 
   // Horaires specifiques (exceptions) : etat local + popover d'edition par case.
@@ -788,6 +810,20 @@ export default function PlanningGrid({
     setDraft({ debut: e.debut, fin: e.fin, motif: e.motif });
     setExcAt(excKey(pid, iso));
   }
+  // Bandeau de compte rendu (recopie, refus expliqués). Déclaré avant ses
+  // utilisateurs (React Compiler : pas de fonction utilisée avant sa déclaration).
+  function annoncer(txt: string, duree = 5000) {
+    setRecopieTxt(txt);
+    setTimeout(() => setRecopieTxt((x) => (x === txt ? "" : x)), duree);
+  }
+  // Compte rendu d'une recopie, avec les cases refusées pour la coupure de 11 h.
+  const avecCoupures = (txt: string, coupures: string[]) =>
+    coupures.length ? `${txt} · ${coupures.length} refus pour la coupure de 11 h : ${coupures.join(", ")}` : txt;
+  // Pendule refusée (coupure de 11 h…) : le message du serveur, jamais un échec muet.
+  async function refusPendule(res: Response) {
+    const j = (await res.json().catch(() => null)) as { error?: string } | null;
+    annoncer(j?.error ?? `Horaire non enregistré (erreur ${res.status}).`, 9000);
+  }
   async function saveExc(pid: string, iso: string) {
     const k = excKey(pid, iso);
     const res = await fetch("/api/horaire-exception", {
@@ -803,7 +839,7 @@ export default function PlanningGrid({
         return n;
       });
       setExcAt(null);
-    }
+    } else await refusPendule(res);
   }
   async function clearExc(pid: string, iso: string) {
     const res = await fetch("/api/horaire-exception", {
@@ -818,7 +854,7 @@ export default function PlanningGrid({
         return n;
       });
       setExcAt(null);
-    }
+    } else await refusPendule(res);
   }
 
   // Motif "Formation" : la pendule reste active pour saisir horaires / sujet (commentaire).
@@ -963,8 +999,12 @@ export default function PlanningGrid({
     const catPresent: Record<string, number> = { manager: 0, conducteur: 0, operateur: 0 };
     let present = 0;
     let alerts = 0;
+    let coupures = 0;
     for (const pid of indicIds) {
       const v = vals[key(pid, d.iso)] ?? "";
+      // Coupure de 11 h (calcul serveur), tant que la case garde sa valeur.
+      const cp = coupure[key(pid, d.iso)];
+      if (v !== "" && cp && cp.v === v) coupures++;
       // On ne compte que les placements sur un poste affiche (cadre l'atelier filtre).
       if (isPoste(v) && posteLigne[v] !== undefined) {
         present++;
@@ -989,16 +1029,19 @@ export default function PlanningGrid({
     // le quart du jour, si sa ligne est ouverte.
     const choixPresent = bilanPoste ? counts[bilanPoste] ?? 0 : 0;
     const choixRequis = bilanPoste && openLines.has(posteLigne[bilanPoste] ?? "") ? effectif[`${d.quart}:${bilanPoste}`] ?? 0 : 0;
-    return { counts, present, alerts, overCount, catPresent, catRequis, choixPresent, choixRequis };
+    return { counts, present, alerts, coupures, overCount, catPresent, catRequis, choixPresent, choixRequis };
   });
+
 
   // ⚠️ Ne jamais ajouter `numero` ici : son ABSENCE indique a l'API que l'appel
   // vient du Planning, qui n'a pas de cases numerotees, et qu'elle doit prendre
   // la premiere place libre (cf. /api/placement/cell).
   // Le quart envoyé est celui du JOUR (il change d'une semaine à l'autre en
   // « Suivre l'équipe »).
-  function postCell(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false) {
-    return envoyerCase({ personne_id: pid, jour: iso, equipe_id, value, quart: quartParIso[iso], ...(forcer ? { forcer: true } : {}) });
+  // `lot` (recopie) : jours de la personne écrits par la même opération, que le
+  // serveur juge sur la valeur recopiée pour la coupure de 11 h.
+  function postCell(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false, lot?: string[]) {
+    return envoyerCase({ personne_id: pid, jour: iso, equipe_id, value, quart: quartParIso[iso], ...(forcer ? { forcer: true } : {}), ...(lot ? { lot } : {}) });
   }
 
   // Pré-remplissage des postes fixes d'UNE semaine (bouton dans l'entête, à la
@@ -1038,6 +1081,12 @@ export default function PlanningGrid({
         setAskHab({ pid, iso, eq: equipe_id, value, refus: r.refus });
         return;
       }
+      if (r.message) {
+        // Refus expliqué (coupure de 11 h…) : on le dit, au lieu d'un « Échec » muet.
+        setSaving("idle");
+        annoncer(r.message, 9000);
+        return;
+      }
       setSaving("error");
     }
     setTimeout(() => setSaving("idle"), 1200);
@@ -1075,6 +1124,11 @@ export default function PlanningGrid({
       return;
     } else {
       setVals((s) => ({ ...s, [toK]: prevTo, [fromK]: value })); // rollback complet
+      if (r.message) {
+        setSaving("idle");
+        annoncer(r.message, 9000);
+        return;
+      }
       setSaving("error");
     }
     setTimeout(() => setSaving("idle"), 1200);
@@ -1109,8 +1163,11 @@ export default function PlanningGrid({
   // Écrit un lot de cases (affichage immédiat, puis serveur) ; une case refusée
   // (hors contrat, poste hors cycle…) revient à sa valeur enregistrée. Rend le
   // nombre de refus.
-  async function appliquerRecopie(ecritures: { pid: string; equipe: string | null; iso: string; valeur: string }[]): Promise<number> {
-    if (ecritures.length === 0) return 0;
+  async function appliquerRecopie(ecritures: { pid: string; equipe: string | null; iso: string; valeur: string }[]): Promise<{ refus: number; coupures: string[] }> {
+    if (ecritures.length === 0) return { refus: 0, coupures: [] };
+    // Jours écrits par personne et par valeur (coupure de 11 h, cf. postCell).
+    const lots = new Map<string, string[]>();
+    for (const e of ecritures) (lots.get(`${e.pid}|${e.valeur}`) ?? lots.set(`${e.pid}|${e.valeur}`, []).get(`${e.pid}|${e.valeur}`)!).push(e.iso);
     const avant = ecritures.map((e) => vals[key(e.pid, e.iso)] ?? "");
     setVals((s) => {
       const next = { ...s };
@@ -1121,8 +1178,19 @@ export default function PlanningGrid({
     // `forcer` : la recopie duplique une affectation DÉJÀ à l'écran, donc déjà
     // acceptée (au besoin en la forçant). Chaque ligne reste tracée, et le rouge
     // se recalcule à l'affichage.
-    const resultats = await Promise.all(ecritures.map((e) => postCell(e.pid, e.iso, e.equipe, e.valeur, true)));
+    const resultats = await Promise.all(
+      ecritures.map((e) => postCell(e.pid, e.iso, e.equipe, e.valeur, true, estPoste(e.valeur) ? lots.get(`${e.pid}|${e.valeur}`) : undefined)),
+    );
     const refus = resultats.filter((r) => !r.ok).length;
+    // Refus pour la coupure de 11 h : nommés dans le compte rendu (« Dupont mar. 09/12 »).
+    const coupures: string[] = [];
+    ecritures.forEach((e, j) => {
+      const r = resultats[j];
+      if (!r.ok && r.coupure) {
+        const d = days.find((x) => x.iso === e.iso);
+        coupures.push(`${persById.get(e.pid)?.label ?? "?"} ${d ? `${d.nom} ${d.num}` : e.iso}`);
+      }
+    });
     if (refus > 0)
       setVals((s) => {
         const next = { ...s };
@@ -1133,11 +1201,7 @@ export default function PlanningGrid({
       });
     setSaving(refus === 0 ? "saved" : "error");
     setTimeout(() => setSaving("idle"), 1200);
-    return refus;
-  }
-  function annoncer(txt: string) {
-    setRecopieTxt(txt);
-    setTimeout(() => setRecopieTxt((x) => (x === txt ? "" : x)), 5000);
+    return { refus, coupures };
   }
 
   // » d'une personne : recopie un poste, un NT ou une absence en écrasant les affectations
@@ -1157,8 +1221,8 @@ Les absences et les temps partiels sont conservés.`)) return;
     const libSource = source === "X" ? "NT" : estAbsence(source) ? (motifs.find((mo) => `m:${mo.id}` === source)?.code ?? "l'absence") : (posteLabel[source] ?? posteLabelAll[source] ?? "le poste");
     if (!vider && plan.remplacees > 0 && !window.confirm(`Recopier ${libSource} sur ${plan.ecrire.length} case(s) de ${pers.label} ?
 ${plan.remplacees} affectation(s) déjà posée(s) seront remplacée(s). Les absences et les temps partiels sont conservés.`)) return;
-    const refus = await appliquerRecopie(plan.ecrire.map((e) => ({ pid: pers.id, equipe: pers.equipe_id, ...e })));
-    annoncer(compteRendu(plan.ecrire.length - refus, plan.laissees, plan.horsCycle, refus, vider, plan.remplacees));
+    const { refus, coupures } = await appliquerRecopie(plan.ecrire.map((e) => ({ pid: pers.id, equipe: pers.equipe_id, ...e })));
+    annoncer(avecCoupures(compteRendu(plan.ecrire.length - refus, plan.laissees, plan.horsCycle, refus - coupures.length, vider, plan.remplacees), coupures), coupures.length ? 12000 : 5000);
   }
 
   // » d'un jour (en-tête) : recopie ce jour, pour les membres affichés et
@@ -1198,8 +1262,8 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       )
     )
       return;
-    const refus = await appliquerRecopie(ecritures);
-    annoncer(`Copie du ${nomJour} : ${compteRendu(ecritures.length - refus, laissees, horsCycle, refus, false, remplacees)}`);
+    const { refus, coupures } = await appliquerRecopie(ecritures);
+    annoncer(avecCoupures(`Copie du ${nomJour} : ${compteRendu(ecritures.length - refus, laissees, horsCycle, refus - coupures.length, false, remplacees)}`, coupures), coupures.length ? 12000 : 5000);
   }
 
   // » de la pendule : enregistre l'horaire / le commentaire saisis sur ce jour et
@@ -1243,7 +1307,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     if (!res.ok) {
       const j = (await res.json().catch(() => null)) as { error?: string } | null;
       setSaving("idle");
-      annoncer(`Recopie de l'horaire refusée : ${j?.error ?? `erreur ${res.status}`}`);
+      annoncer(`Recopie de l'horaire refusée : ${j?.error ?? `erreur ${res.status}`}`, 9000);
       return;
     }
     setExc((s) => {
@@ -1327,11 +1391,11 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
   const ctx = useMemo<ContexteGrille>(
     () => ({
       matrice, niveauMin, effectif, habPoste, habComp, habPers, motifColor, motifTexte, motifs,
-      tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase,
+      tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase, coupure,
       formationMotifId, posteLabel, posteLabelAll, posteTitreAll,
     }),
     [matrice, niveauMin, effectif, habPoste, habComp, habPers, motifColor, motifTexte, motifs,
-     tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase,
+     tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase, coupure,
      formationMotifId, posteLabel, posteLabelAll, posteTitreAll],
   );
 
@@ -1639,6 +1703,8 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
             {days.map((d, i) => {
               const hc = perDay[i].alerts;
               const ov = perDay[i].overCount;
+              const cp = perDay[i].coupures;
+              const cpOn = highlight?.iso === d.iso && highlight.type === "coupure";
               const hcOn = highlight?.iso === d.iso && highlight.type === "hc";
               const ovOn = highlight?.iso === d.iso && highlight.type === "over";
               return (
@@ -1663,7 +1729,17 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                       {ov}
                     </button>
                   )}
-                  {hc === 0 && ov === 0 && <span className="muted">·</span>}
+                  {cp > 0 && (
+                    <button
+                      type="button"
+                      className={`alert-pill coupure${cpOn ? " active" : ""}`}
+                      onClick={() => toggleHi(d.iso, "coupure")}
+                      title="Coupure de 11 h non respectée — cliquer pour surligner"
+                    >
+                      {cp}
+                    </button>
+                  )}
+                  {hc === 0 && ov === 0 && cp === 0 && <span className="muted">·</span>}
                 </td>
               );
             })}
@@ -1728,7 +1804,9 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
         <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", background: "#fffbeb", border: "1px solid #f59e0b" }} />{" "}
         fond jaune = sur-effectif ·{" "}
         <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", background: "#fef2f2", outline: "2px solid #dc2626", outlineOffset: -2 }} />{" "}
-        encadré rouge = forçage, habilitation manquante ·
+        encadré rouge = forçage, habilitation manquante ·{" "}
+        <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", boxShadow: "inset 0 0 0 2px #ea580c" }} />{" "}
+        encadré orange = coupure de 11 h non respectée (repos réel entre deux journées travaillées) ·
         cliquez une pastille de la ligne « Alertes » pour surligner les cases concernées ·{" "}
         <span style={{ background: "#1d4ed8", color: "#fff", borderRadius: 3, padding: "0 3px", fontSize: 10 }}>🕐</span>{" "}
         horaire spécifique (survolez une case placée) · jour sans production = semaine non initialisée par l&apos;ordonnancement ·{" "}

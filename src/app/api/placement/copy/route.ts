@@ -6,6 +6,8 @@ import { canWritePlacementData } from "@/lib/permissions";
 import { getQuartsC } from "@/lib/refdata";
 import { memeQuart } from "@/lib/quarts";
 import { motifInactivite } from "@/lib/personne-statut";
+import { chargerContexteCoupure, joursEtendus, refusCoupure } from "@/lib/coupure-data";
+import { texteDefaut } from "@/lib/coupure";
 
 // POST /api/placement/copy { source, cible, quart, mode }
 // Copie les affectations SUR POSTE d'un quart depuis un jour source vers un jour
@@ -108,6 +110,11 @@ async function traiterPOST(req: NextRequest) {
     for (const p of persD ?? []) if (motifInactivite(p.statut, contratsDe.get(p.id) ?? [], cible)) inactivesIds.add(p.id);
   }
 
+  // Coupure de 11 h (2026-12-08) : veille et lendemain du jour cible, tout le site
+  // (trois jours). Une affectation qui la casserait n'est pas recopiée, et signalée.
+  const ctxCoupure = await chargerContexteCoupure(supabase, { siteId: profile.siteId, quarts, isos: joursEtendus([cible]) });
+  const coupures: { personne_id: string; texte: string }[] = [];
+
   let absencesConservees = 0;
   let dejaPlacees = 0;
   let horsCycle = 0;
@@ -119,6 +126,8 @@ async function traiterPOST(req: NextRequest) {
       if (horsCycleIds.has(r.poste_id)) { horsCycle++; return false; }
       if (protegees.has(r.personne_id)) { absencesConservees++; return false; }
       if (completer && placees.has(r.personne_id)) { dejaPlacees++; return false; }
+      const refus = refusCoupure(ctxCoupure, { personne_id: r.personne_id, jour: cible, poste_id: r.poste_id, quart_code: quart, numero_rotation: r.numero_rotation, motif_absence_id: null });
+      if (refus) { coupures.push({ personne_id: r.personne_id, texte: refus.defauts.map(texteDefaut).join(" ; ") }); return false; }
       return true;
     })
     .map((r) => ({
@@ -134,7 +143,7 @@ async function traiterPOST(req: NextRequest) {
       site_id: profile.siteId,
     }));
 
-  if (!rows.length) return NextResponse.json({ ok: true, copied: 0, absencesConservees, dejaPlacees, horsCycle, inactives });
+  if (!rows.length) return NextResponse.json({ ok: true, copied: 0, absencesConservees, dejaPlacees, horsCycle, inactives, coupures });
 
   const { error: e2 } = await supabase.from("placement").upsert(rows, { onConflict: "personne_id,jour" });
   if (e2) return NextResponse.json({ error: e2.message }, { status: 403 });
@@ -145,6 +154,7 @@ async function traiterPOST(req: NextRequest) {
     dejaPlacees,
     horsCycle,
     inactives,
+    coupures,
     rows: rows.map((r) => ({ personne_id: r.personne_id, poste_id: r.poste_id })),
   });
 }

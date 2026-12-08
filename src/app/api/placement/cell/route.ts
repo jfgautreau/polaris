@@ -7,6 +7,8 @@ import { quartOuDefaut } from "@/lib/quarts";
 import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
 import { verifierIdSite } from "@/lib/verifier-site";
 import { alertesVisite } from "@/lib/visites-placement";
+import { enAvance } from "@/lib/en-avance";
+import { chargerCoupurePersonne, refusCoupure } from "@/lib/coupure-data";
 
 // POST /api/placement/cell { personne_id, jour, equipe_id, value, forcer }
 //   value = ""  -> efface le placement
@@ -32,6 +34,8 @@ export async function POST(req: NextRequest) {
     numero?: string | null;
     proteger?: boolean;
     poste_attendu?: string | null;
+    lot?: string[];
+    remplacer?: boolean;
   } | null;
 
   const personne_id = body?.personne_id;
@@ -104,6 +108,9 @@ export async function POST(req: NextRequest) {
   // meme si un identifiant est refuse ensuite.
   const siteId = profile.siteId;
   const quartVise = poste_id ? quartOuDefaut(quart_code, quarts) : null;
+  // Coupure de 11 h (2026-12-08) : veille et lendemain de la personne, lus avec
+  // les autres contrôles ; jugés une fois la place (n° de rotation) connue.
+  const pCoupure = poste_id ? enAvance(chargerCoupurePersonne(supabase, siteId, quarts, personne_id, jour)) : null;
   const [ctrl, errMo, existingRes, alertesRh] = await Promise.all([
     // Personne / poste du site, hors effectif, cycle du poste, habilitations.
     controlesPlacement(supabase, { personne_id, poste_id, quart: quartVise, jour, siteId }),
@@ -161,8 +168,10 @@ export async function POST(req: NextRequest) {
   }
 
   // Une personne placee sur un poste un quart ne peut pas etre placee sur un
-  // poste d'un autre quart le meme jour (legacy quart null = matin).
-  if (poste_id) {
+  // poste d'un autre quart le meme jour (legacy quart null = matin). `remplacer`
+  // (Placement, après confirmation) : l'affectation de l'autre quart est remplacée
+  // par l'upsert ci-dessous, en une seule écriture.
+  if (poste_id && body?.remplacer !== true) {
     const existing = existingRes?.data;
     if (existing?.poste_id) {
       const exQ = quartOuDefaut(existing.quart_code, quarts);
@@ -176,6 +185,28 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Premier numero libre (Planning, `numero` absent) : lu une fois les verdicts
+  // rendus, et seulement pour un poste numerote (aucune lecture sinon). Lu AVANT
+  // la confirmation d'habilitation : la coupure, refus absolu, dépend de la place
+  // (horaire par place) et doit tomber avant qu'on propose de forcer.
+  const numero_rotation =
+    numeroAuto && poste_id
+      ? await premierNumeroLibre(supabase, ctrl.numeros, poste_id, jour, quart_code, personne_id, quarts, siteId)
+      : numeroSaisi;
+
+  // Coupure de 11 h non respectée avec la veille ou le lendemain : refus absolu
+  // (décision du 2026-12-08, aucun forçage). `lot` = jours écrits par la même
+  // recopie du Planning, jugés sur la valeur recopiée.
+  if (poste_id && pCoupure) {
+    const lot = Array.isArray(body?.lot) ? body.lot.filter((x): x is string => typeof x === "string") : [];
+    const refus = refusCoupure(
+      await pCoupure,
+      { personne_id, jour, poste_id, quart_code, numero_rotation, motif_absence_id: null },
+      { lot },
+    );
+    if (refus) return NextResponse.json({ error: refus.message, coupure: refus.defauts }, { status: 422 });
+  }
+
   // Habilitations exigees par le poste. Sans confirmation explicite du client, on
   // refuse et on renvoie ce qui manque : c'est ce qui alimente la modale de forcage.
   // (`manquantes` lu avec les autres controles ci-dessus.)
@@ -186,13 +217,6 @@ export async function POST(req: NextRequest) {
       { status: 428 },
     );
   }
-
-  // Premier numero libre (Planning, `numero` absent) : lu une fois les verdicts
-  // rendus, et seulement pour un poste numerote (aucune lecture sinon).
-  const numero_rotation =
-    numeroAuto && poste_id
-      ? await premierNumeroLibre(supabase, ctrl.numeros, poste_id, jour, quart_code, personne_id, quarts, siteId)
-      : numeroSaisi;
 
   // MULTI-SITE : site_id explicite pour le cas admin client (service_role).
   const { error } = await supabase.from("placement").upsert(

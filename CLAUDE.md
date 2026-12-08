@@ -261,6 +261,16 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 - **Copie** (Placement) : postes du quart affiché, tout le site ; **ne touche jamais une
   ligne sans poste** du jour cible (absence, NT, TP). « Compléter » saute aussi les déjà
   placés ; « Écraser les affectations » ne supprime personne.
+- **Coupure de 11 h** (2026-12-08, règles pures `src/lib/coupure.ts`, lectures `src/lib/coupure-data.ts`) :
+  repos RÉEL entre la fin d'une période travaillée et le début de la suivante (week-end compris : vendredi soir
+  → lundi = rien) ; seuls la veille et le lendemain sont comparés. Période = horaire affiché d'un poste
+  (`resoudreHoraire`) ou pendule complète d'une absence (Formation…) ; NT / TP / horaire incomplet = rien.
+  **Refus absolu** (422, sans forçage) dans `/cell` et `/move` (avant la modale d'habilitation) et à la pendule
+  (`/api/horaire-exception`, seulement si le repos RACCOURCIT) ; `/copy` et `/prefill` sautent et renvoient
+  `coupures` ; la recopie « » » envoie `lot` (jours de la même recopie, jugés sur la valeur recopiée). Le
+  Placement remplace une affectation d'un autre quart en UNE écriture (`remplacer: true`), jamais « retirer puis
+  poser ». Alertes : encadré orange + pastille « coupure » (Planning), statut « ⚠ coupure 11 h » et encadré
+  (Placement), « ⚠ 11 h » (PDF Manager seul). Un changement d'horaire au Référentiel n'est pas bloqué.
 - **Glisser-déposer** (Planning) : `/move` déplace poste / NT / TP réel vers une case
   **vide** (409 si occupée), insertion cible avant suppression source, habilitation de la
   personne d'arrivée → 428 + forçage.

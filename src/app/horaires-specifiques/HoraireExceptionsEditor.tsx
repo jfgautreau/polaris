@@ -40,7 +40,13 @@ export default function HoraireExceptionsEditor({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    return res.ok;
+    if (res.ok) return true;
+    // Refus expliqué (coupure de 11 h…) : on garde le message du serveur.
+    if (res.status === 422) {
+      const j = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (j?.error) return j.error;
+    }
+    return false;
   }
 
   async function add(e: React.FormEvent) {
@@ -55,8 +61,8 @@ export default function HoraireExceptionsEditor({
       return;
     }
     const ok = await call({ op: "save", personne_id: pid, jour, debut, fin, motif });
-    if (!ok) {
-      setMsg({ kind: "err", text: "Échec (droits insuffisants sur cette personne ?)." });
+    if (ok !== true) {
+      setMsg({ kind: "err", text: typeof ok === "string" ? ok : "Échec (droits insuffisants sur cette personne ?)." });
       return;
     }
     // Remplace une eventuelle exception existante (meme personne + jour).
@@ -83,8 +89,8 @@ export default function HoraireExceptionsEditor({
   async function remove(x: Exc) {
     if (!window.confirm(`Supprimer l'horaire spécifique de ${x.label} le ${fmtDate(x.jour)} ?`)) return;
     const ok = await call({ op: "delete", personne_id: x.personne_id, jour: x.jour });
-    if (!ok) {
-      setMsg({ kind: "err", text: "Échec de la suppression." });
+    if (ok !== true) {
+      setMsg({ kind: "err", text: typeof ok === "string" ? ok : "Échec de la suppression." });
       return;
     }
     setList((l) => l.filter((e) => !(e.personne_id === x.personne_id && e.jour === x.jour)));

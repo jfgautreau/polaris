@@ -3,6 +3,9 @@ import { getServerClient, getAdminClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
 import { canWriteModule } from "@/lib/permissions";
 import { verifierIdSite } from "@/lib/verifier-site";
+import { getQuartsC } from "@/lib/refdata";
+import { chargerContexteCoupure, joursEtendus, refusPendule } from "@/lib/coupure-data";
+import type { HM } from "@/lib/horaires";
 
 // POST /api/horaire-exception { op, personne_id, jour, debut?, fin?, motif?, jours? }
 //   op = "save"  -> upsert (ou suppression si tout est vide)
@@ -27,7 +30,22 @@ export async function POST(req: NextRequest) {
 
   const supabase = (await canWriteModule(profile.role, "planning")) ? getAdminClient() : await getServerClient();
 
+  // Coupure de 11 h (2026-12-08) : un horaire saisi (ou effacé) qui raccourcit le
+  // repos sous 11 h avec la veille ou le lendemain est refusé (422), avec le détail.
+  async function refusCoupure(jours: string[], nouvel: HM | null): Promise<NextResponse | null> {
+    const ctx = await chargerContexteCoupure(supabase, {
+      siteId: profile!.siteId,
+      quarts: await getQuartsC(),
+      isos: joursEtendus(jours),
+      personneIds: [personne_id],
+    });
+    const refus = refusPendule(ctx, personne_id, jours, nouvel);
+    return refus ? NextResponse.json({ error: refus.message, coupure: refus.defauts, jour: refus.jour }, { status: 422 }) : null;
+  }
+
   if (op === "delete") {
+    const refus = await refusCoupure([jour], null);
+    if (refus) return refus;
     const { error } = await supabase
       .from("horaire_exception")
       .delete()
@@ -52,6 +70,8 @@ export async function POST(req: NextRequest) {
     // En service_role, la RLS ne borne plus la personne au site : on le vérifie.
     const errSite = await verifierIdSite(supabase, "personne", personne_id, profile.siteId, "Personne");
     if (errSite) return NextResponse.json({ error: errSite }, { status: 400 });
+    const refus = await refusCoupure(jours, { debut, fin });
+    if (refus) return refus;
     const { error } = await supabase.from("horaire_exception").upsert(
       jours.map((j) => ({ personne_id, jour: j, debut, fin, motif, created_by: profile.authId, site_id: profile.siteId })),
       { onConflict: "personne_id,jour" }
@@ -66,6 +86,8 @@ export async function POST(req: NextRequest) {
     const motif = orNull(s(body?.motif));
     // Tout vide -> on efface l'exception (retour a l'horaire standard).
     if (!debut && !fin && !motif) {
+      const refusEff = await refusCoupure([jour], null);
+      if (refusEff) return refusEff;
       const { error } = await supabase
         .from("horaire_exception")
         .delete()
@@ -75,6 +97,8 @@ export async function POST(req: NextRequest) {
       if (error) return NextResponse.json({ error: error.message }, { status: 403 });
       return NextResponse.json({ ok: true, cleared: true });
     }
+    const refus = await refusCoupure([jour], debut || fin ? { debut, fin } : null);
+    if (refus) return refus;
     // MULTI-SITE : site_id explicite pour le cas admin client (service_role).
     const { error } = await supabase.from("horaire_exception").upsert(
       { personne_id, jour, debut, fin, motif, created_by: profile.authId, site_id: profile.siteId },

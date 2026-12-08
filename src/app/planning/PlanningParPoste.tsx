@@ -399,6 +399,10 @@ export default function PlanningParPoste({
     const faits: string[] = [];
     const sautes: string[] = [];
     setOccupe(true);
+    // Jours que ce » peut écrire (cases vides de la suite) : le serveur les juge sur
+    // la valeur prolongée pour la coupure de 11 h, pas sur leur état d'avant.
+    const lot: string[] = [];
+    for (let d = dFin + 1; d <= finSemaine[days[dFin].wi]; d += 1) if (!vals[cle(pid, days[d].iso)]) lot.push(days[d].iso);
     for (let d = dFin + 1; d <= finSemaine[days[dFin].wi]; d += 1) {
       const j = jourTxt(d);
       if (days[d].closed) {
@@ -437,6 +441,7 @@ export default function PlanningParPoste({
         quart,
         numero: place.numero,
         proteger: true,
+        lot,
       });
       if (r.ok) {
         appliquerPlace(pid, posteId, days[d].iso, place.numero);

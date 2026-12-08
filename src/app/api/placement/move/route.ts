@@ -6,6 +6,8 @@ import { getQuartsC, getVisiteReglagesC } from "@/lib/refdata";
 import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
 import { quartOuDefaut } from "@/lib/quarts";
 import { alertesVisite } from "@/lib/visites-placement";
+import { enAvance } from "@/lib/en-avance";
+import { chargerCoupurePersonne, refusCoupure } from "@/lib/coupure-data";
 
 // POST /api/placement/move
 //   { from:{personne_id, jour}, to:{personne_id, jour}, equipe_id, quart, forcer }
@@ -83,6 +85,8 @@ export async function POST(req: NextRequest) {
   // Contrôles de la personne d'arrivée, regroupés (2026-10-15, cf. /cell) :
   // personne du site, hors effectif ce jour, cycle du poste, habilitations (un
   // poste déplacé sur une autre personne re-vérifie ses droits).
+  // Coupure de 11 h (2026-12-08) : veille et lendemain de la personne d'arrivée.
+  const pCoupure = poste_id ? enAvance(chargerCoupurePersonne(supabase, profile.siteId, quarts, toPid, toJour)) : null;
   const [ctrl, alertesRh] = await Promise.all([
     controlesPlacement(supabase, {
       personne_id: toPid,
@@ -110,6 +114,23 @@ export async function POST(req: NextRequest) {
   // Cycle du poste (2026-09-28) : jamais de poste sur un quart où il ne tourne pas.
   if (ctrl.horsCycle) return NextResponse.json({ error: MSG_HORS_CYCLE }, { status: 422 });
   const manquantes = ctrl.manquantes;
+
+  // Premier numéro de rotation libre : lu après les verdicts, et seulement pour
+  // un poste numéroté. Avant la confirmation d'habilitation : la coupure en dépend.
+  const numero_rotation = poste_id
+    ? await premierNumeroLibre(supabase, ctrl.numeros, poste_id, toJour, quart_code, toPid, quarts, profile.siteId)
+    : null;
+
+  // Coupure de 11 h : refus absolu. Même personne : le jour de départ sera vidé.
+  if (poste_id && pCoupure) {
+    const refus = refusCoupure(
+      await pCoupure,
+      { personne_id: toPid, jour: toJour, poste_id, quart_code, numero_rotation, motif_absence_id: null },
+      { retires: fromPid === toPid ? [fromJour] : [] },
+    );
+    if (refus) return NextResponse.json({ error: refus.message, coupure: refus.defauts }, { status: 422 });
+  }
+
   const forcer = body?.forcer === true;
   if ((manquantes.length || alertesRh.length) && !forcer) {
     return NextResponse.json(
@@ -117,12 +138,6 @@ export async function POST(req: NextRequest) {
       { status: 428 },
     );
   }
-
-  // Premier numéro de rotation libre : lu après les verdicts, et seulement pour
-  // un poste numéroté.
-  const numero_rotation = poste_id
-    ? await premierNumeroLibre(supabase, ctrl.numeros, poste_id, toJour, quart_code, toPid, quarts, profile.siteId)
-    : null;
 
   // 1. Insertion de la cible.
   const { error: insErr } = await supabase.from("placement").upsert(

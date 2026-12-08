@@ -945,6 +945,12 @@ select.flat {
   color: #b45309;
   border-color: #fcd34d;
 }
+/* Coupure de 11 h non respectée (Planning, 2026-12-08). */
+.alert-pill.coupure {
+  background: #ffedd5;
+  color: #c2410c;
+  border-color: #fb923c;
+}
 .alert-pill.active {
   box-shadow: 0 0 0 2px currentColor inset;
 }

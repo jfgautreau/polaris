@@ -15,6 +15,7 @@ type ReponsePrefill = {
   nonPlaces?: NonPlace[];
   completes?: number;
   sansNumero?: NonPlace[];
+  coupures?: NonPlace[];
   site?: string;
   marqueur?: string;
   error?: string;
@@ -32,6 +33,13 @@ const texteSansNumero = (sn: NonPlace[] | undefined): string =>
   sn && sn.length
     ? "\n\nSans numéro de rotation (toutes les places du poste sont prises) :\n" +
       sn.map((n) => `• ${n.personne} — ${n.poste} : ${n.raison}`).join("\n")
+    : "";
+
+// Titulaires non placés un jour : la coupure de 11 h avec la veille ou le lendemain
+// ne serait pas respectée (2026-12-08).
+const texteCoupures = (c: NonPlace[] | undefined): string =>
+  c && c.length
+    ? "\n\nNon placé(s) — coupure de 11 h non respectée :\n" + c.map((n) => `• ${n.personne} — ${n.poste} : ${n.raison}`).join("\n")
     : "";
 
 // `reseau` : la requête n'a pas abouti (exception) ; sinon `ok` + corps décodé.
@@ -92,7 +100,7 @@ function traiterReponse(r: Envoi, sujet: string, jourSeul: boolean): "erreur" | 
     window.alert(`Chargement impossible : ${j.error ?? "erreur inconnue"}`);
     return "erreur";
   }
-  const alertes = texteNonPlaces(j.nonPlaces) + texteSansNumero(j.sansNumero);
+  const alertes = texteNonPlaces(j.nonPlaces) + texteCoupures(j.coupures) + texteSansNumero(j.sansNumero);
   const completes = j.completes ?? 0;
   if ((j.crees ?? 0) === 0 && completes === 0) {
     // Rien créé : on explique pourquoi (souvent : cases déjà remplies).

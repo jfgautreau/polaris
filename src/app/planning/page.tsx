@@ -46,6 +46,8 @@ import {
 } from "@/lib/refdata";
 import { rotationForWeek } from "@/lib/rotation";
 import { chargerNuitsAvant } from "@/lib/nuit-avant-data";
+import { chargerContexteCoupure, defautsEnregistres, joursEtendus } from "@/lib/coupure-data";
+import { texteDefaut } from "@/lib/coupure";
 import { horaireDuPoste, type HM, type HorairePlace, type MapsHoraire } from "@/lib/horaires";
 import { addMonthsIso } from "@/lib/habilitations";
 import { quartParDefaut, quartOuDefaut, memeQuart } from "@/lib/quarts";
@@ -651,6 +653,9 @@ export default async function PlanningPage({
   // Horaire d'une CASE dont la place (n° de rotation) a son propre horaire
   // (0088) : « personne:iso ». Calculé ici par la règle partagée.
   const horaireCase: Record<string, { debut: string; fin: string }> = {};
+  // Coupure de 11 h non respectée (2026-12-08) : « personne:iso » -> valeur de la
+  // case + texte, pour l'encadré orange et la ligne Alertes.
+  const coupure: Record<string, { v: string; texte: string }> = {};
   if (allIds.length && visIsos.length) {
     // Lancées en vague 3 (placements, matrice, exceptions, horaires, TP réels).
     const [pl, mat, { data: exc }, { data: horStd }, { data: tpReal, error: tpRealErr }] = await pCases;
@@ -708,6 +713,19 @@ export default async function PlanningPage({
     for (const r of mat) matrice[`${r.personne_id}:${r.poste_id}`] = r.niveau_actuel;
     for (const r of exc ?? [])
       exceptions[`${r.personne_id}:${r.jour}`] = { debut: r.debut ?? "", fin: r.fin ?? "", motif: r.motif ?? "" };
+
+    // Coupure de 11 h : placements et pendules déjà lus pour les jours visibles ;
+    // seuls les jours voisins non affichés (week-end, veille, lendemain) sont relus.
+    const ctxCoupure = await chargerContexteCoupure(supabase, {
+      siteId,
+      quarts,
+      isos: joursEtendus(visIsos),
+      deja: { isos: visIsos, lignes: pl, exc: exc ?? [] },
+    });
+    for (const [k, defauts] of defautsEnregistres(ctxCoupure, visIsos)) {
+      if (initial[k] && effectifSet.has(k.slice(0, k.indexOf(":"))))
+        coupure[k] = { v: initial[k], texte: defauts.map(texteDefaut).join(" ; ") };
+    }
 
     // TP MATÉRIALISÉS (migration 0064) : vraies lignes `placement.tp`, déplaçables.
     // Best-effort — si la colonne n'existe pas encore, on retombe sur le calcul
@@ -1156,6 +1174,7 @@ export default async function PlanningPage({
           horaireStd={horaireStd}
           horaireApresNuit={horaireApresNuit}
           horaireCase={horaireCase}
+          coupure={coupure}
           weekNav={<WeekNav base="/planning" semaine={centerIso} extra={extra} />}
           initialSearch={searchParam}
           gauche={<VueBascule parPoste={false} />}

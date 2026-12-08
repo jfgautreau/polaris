@@ -83,6 +83,7 @@ export default function PlacementBoard({
   numeroInit = {},
   commentaires = {},
   heures = {},
+  coupures = {},
   quartOuvert = true,
   siteNom = "",
   misesEnPage = {},
@@ -122,6 +123,9 @@ export default function PlacementBoard({
   commentaires?: Record<string, string>;
   // Heures de chacun au poste ce jour-là (« 05:00-12:30 »), pour le « PDF pour Affich. + heures ».
   heures?: Record<string, string>;
+  // Coupure de 11 h non respectée (2026-12-08, calcul serveur) : personne -> valeur
+  // de sa case au chargement + texte. Affichée tant que la case garde cette valeur.
+  coupures?: Record<string, { v: string; texte: string }>;
   quartOuvert?: boolean; // le quart est-il ouvert ce jour-la (Ordonnancement) ?
   siteNom?: string; // multi-tenant : nom d'usine dans le pied de page du PDF
   // Mises en page enregistrées de ce service, par PDF (écran « Mise en page PDF », 0094).
@@ -341,9 +345,11 @@ export default function PlacementBoard({
     const cs = compState(p.id, po);
     const sousNiveau = cs !== "ok";
     const alerte = mq.length > 0 || sousNiveau;
+    const cp = coupureDe(p.id);
     const raisons = [
       cs === "restrict" ? "restriction sur ce poste" : cs === "low" ? `niveau ${niveau(p.id, po.id)} < ${po.niveauMin} requis` : "",
       mq.length ? `manque : ${mq.join(", ")}` : "",
+      cp ? `coupure de 11 h non respectée : ${cp}` : "",
     ].filter(Boolean);
     return (
       <span
@@ -353,7 +359,7 @@ export default function PlacementBoard({
         onDragStart={onDragStartName(p.id)}
         onDragEnd={() => setDrag(null)}
         onClick={(e) => { e.stopPropagation(); clickName(p.id); }}
-        style={{ borderColor: mq.length ? "#dc2626" : alerte ? "#fca5a5" : p.couleur ?? "#cbd5e1", outline: sel === p.id ? "2px solid #4f46e5" : undefined }}
+        style={{ borderColor: mq.length ? "#dc2626" : alerte ? "#fca5a5" : p.couleur ?? "#cbd5e1", outline: sel === p.id ? "2px solid #4f46e5" : undefined, boxShadow: cp ? "inset 0 0 0 2px #ea580c" : undefined }}
         title={raisons.length ? `${p.nom} ${p.prenom}\n⚠ ${raisons.join("\n⚠ ")}` : `${p.nom} ${p.prenom}`}
       >
         <span className={s.dot} style={{ background: p.couleur ?? "#e5e7eb" }} />
@@ -368,17 +374,25 @@ export default function PlacementBoard({
     (habPoste[posteId] ?? [])
       .filter((cid) => !habValable(habDetenue(persId, cid)))
       .map((cid) => habManqueTxt(habComp[cid] ?? "habilitation", habDetenue(persId, cid)));
+  // Coupure de 11 h de la personne ce jour-là ("" = rien), tant que sa case n'a pas changé.
+  const coupureDe = (persId: string): string => {
+    const c = coupures[persId];
+    return c && c.v === (place[persId] ?? "") ? c.texte : "";
+  };
   function habDetenue(persId: string, compId: string) {
     const e = habPers[`${persId}:${compId}`];
     return e === undefined ? null : { expiration: e === "" ? null : e };
   }
 
-  async function post(persId: string, value: string, forcer = false, num: string | null = null) {
+  // `remplacer` : la personne est placée sur un AUTRE quart ce jour-là ; le serveur
+  // remplace cette ligne en UNE écriture (avant le 2026-12-08, on la retirait
+  // d'abord : un refus ensuite — coupure de 11 h — lui faisait perdre les deux).
+  async function post(persId: string, value: string, forcer = false, num: string | null = null, remplacer = false) {
     const p = persById.get(persId);
     const res = await fetch("/api/placement/cell", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ personne_id: persId, jour, equipe_id: p?.equipe_id ?? null, value, quart, forcer, numero: num }),
+      body: JSON.stringify({ personne_id: persId, jour, equipe_id: p?.equipe_id ?? null, value, quart, forcer, numero: num, ...(remplacer ? { remplacer: true } : {}) }),
     });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
@@ -400,7 +414,7 @@ export default function PlacementBoard({
     }, 3000);
   };
 
-  async function assign(persId: string, value: string, forcer = false, num: string | null = null, absenceOk = false) {
+  async function assign(persId: string, value: string, forcer = false, num: string | null = null, absenceOk = false, remplacer = false) {
     const p = persById.get(persId);
     if (!p?.editable) {
       flash("Vous ne pouvez pas modifier cette personne (hors de votre équipe).");
@@ -438,9 +452,8 @@ export default function PlacementBoard({
     setSaving("saving");
     setMsg(null);
     try {
-      // Deja sur un autre quart : on la libere d'abord avant de la poser sur ce quart.
-      if (prevAutre && isPoste) await post(persId, "");
-      await post(persId, value, forcer, num);
+      // Deja sur un autre quart : le serveur remplace cette affectation (une écriture).
+      await post(persId, value, forcer, num, isPoste && (remplacer || !!prevAutre));
       setAutreQuart((a) => {
         const n2 = { ...a };
         delete n2[persId];
@@ -478,24 +491,15 @@ export default function PlacementBoard({
     }
   }
 
-  // Confirmation « retirer de l'autre quart » : on libère d'abord l'autre quart,
-  // puis on repasse par le chemin normal (assign re-vérifie l'habilitation et
-  // gère l'optimiste / le rollback). La cible étant libérée côté serveur, le 409
-  // ne se reproduit pas.
+  // Confirmation « retirer de l'autre quart » : on repasse par le chemin normal
+  // (assign re-vérifie l'habilitation et gère l'optimiste / le rollback) en
+  // demandant au serveur de REMPLACER l'affectation de l'autre quart, en une seule
+  // écriture : si elle est refusée (coupure de 11 h…), rien n'est perdu.
   async function confirmerAutreQuart() {
     const a = askAutreQuart;
     if (!a) return;
     setAskAutreQuart(null);
-    try {
-      await post(a.persId, ""); // retire l'affectation de l'autre quart
-    } catch (e) {
-      setSaving("error");
-      setMsg(e instanceof Error ? e.message : "Échec.");
-      setTimeout(() => { setSaving("idle"); setMsg(null); }, 3500);
-      return;
-    }
-    setAutreQuart((aq) => { const n2 = { ...aq }; delete n2[a.persId]; return n2; });
-    await assign(a.persId, a.value, a.forcer, a.num);
+    await assign(a.persId, a.value, a.forcer, a.num, false, true);
   }
 
   // Copier les affectations poste d'un jour vers un autre (meme quart). La destination
@@ -686,9 +690,21 @@ export default function PlacementBoard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: src, cible: dst, quart, mode }),
       });
-      const j = (await res.json().catch(() => ({}))) as { rows?: { personne_id: string; poste_id: string }[]; copied?: number; absencesConservees?: number; dejaPlacees?: number; horsCycle?: number; inactives?: number; error?: string };
+      const j = (await res.json().catch(() => ({}))) as { rows?: { personne_id: string; poste_id: string }[]; copied?: number; absencesConservees?: number; dejaPlacees?: number; horsCycle?: number; inactives?: number; coupures?: { personne_id: string; texte: string }[]; error?: string };
       if (!res.ok) throw new Error(j.error ?? "Échec de la copie.");
       setShowCopy(false);
+      // Non recopiés pour la coupure de 11 h : nommés (avant une éventuelle navigation).
+      const coupures = j.coupures ?? [];
+      if (coupures.length) {
+        const nom = (pid: string) => {
+          const p = persById.get(pid);
+          return p ? `${p.nom} ${p.prenom}` : "?";
+        };
+        window.alert(
+          `${coupures.length} affectation(s) non recopiée(s) : coupure de 11 h non respectée.` +
+            coupures.map((c) => `\n• ${nom(c.personne_id)} : ${c.texte}`).join(""),
+        );
+      }
       if (dst !== jour) {
         go({ date: dst });
         return;
@@ -920,7 +936,10 @@ export default function PlacementBoard({
   const statutOf = (p: Personne): { txt: string; color: string } => {
     if (estHorsPlan(p.id)) return { txt: `⚠ ${horsPlan[p.id].libelle}`, color: "#b45309" };
     const v = place[p.id];
-    if (v && v !== "X" && !v.startsWith("m:")) return { txt: `→ ${posteNom.get(v) ?? "poste"}`, color: "#0d9488" };
+    if (v && v !== "X" && !v.startsWith("m:"))
+      return coupureDe(p.id)
+        ? { txt: `→ ${posteNom.get(v) ?? "poste"} · ⚠ coupure 11 h`, color: "#c2410c" }
+        : { txt: `→ ${posteNom.get(v) ?? "poste"}`, color: "#0d9488" };
     if (v?.startsWith("m:")) return { txt: motifById.get(v.slice(2))?.code ?? "absent", color: "#b45309" };
     if (v === "X") return { txt: "Non travaillé", color: "#6b7280" };
     if (autreQuart[p.id]) return { txt: `sur ${quartLib[autreQuart[p.id]] ?? autreQuart[p.id]}`, color: "#9ca3af" };
@@ -1505,6 +1524,8 @@ export default function PlacementBoard({
                     <NomPrenom p={p} />
                   </span>
                   {prepImpression === "heures" && heures[p.id] && <span className={s.printHeure}>{heures[p.id]}</span>}
+                  {/* PDF Manager : code d'alerte de la coupure de 11 h (pas sur les PDF pour Affich.). */}
+                  {prepImpression === "ce" && coupureDe(p.id) && <span style={{ fontWeight: 700, color: "#c2410c", whiteSpace: "nowrap", marginLeft: 4 }}>⚠ 11 h</span>}
                 </div>
                 {commentaires[p.id] && <div className={s.printCommentBloc}>{commentaires[p.id]}</div>}
               </div>
@@ -1611,7 +1632,7 @@ export default function PlacementBoard({
         // Légende : ce que veulent dire les marques de CE PDF.
         const legende =
           prepImpression === "ce"
-            ? "X/Y = placés / requis (rouge : il manque du monde, orange : surnombre) · fond orangé = poste en surnombre · nom sur fond rose = compétence ou habilitation manquante · « libre » = place non pourvue · ligne grisée = à l'arrêt"
+            ? "X/Y = placés / requis (rouge : il manque du monde, orange : surnombre) · fond orangé = poste en surnombre · nom sur fond rose = compétence ou habilitation manquante · « ⚠ 11 h » = coupure de 11 h non respectée · « libre » = place non pourvue · ligne grisée = à l'arrêt"
             : "X/Y = placés / requis · « libre » = place non pourvue · ligne en couleur = ligne qui tourne · ligne grisée = à l'arrêt";
 
         // Grille : chaque bloc en pourcentage de la zone ; le contenu de chaque
