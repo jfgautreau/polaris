@@ -997,8 +997,8 @@ le type passé à `.returns<>()` est déclaratif.
 (`grep` des migrations : `add column` ET `drop column`) ; un signal secondaire (« nouveau »)
 se lit à part, avec repli, pour ne jamais faire tomber la lecture principale.
 
-## L66 — Un `d` écrit par heredoc ou `sed` perd sa barre oblique, en silence
-**Contexte** : 2026-11-27, `?semaine` de l'écran TV. La validation `/^d{4}-d{2}-d{2}$/`,
+## L66 — Un `\d` écrit par heredoc ou `sed` perd sa barre oblique, en silence
+**Contexte** : 2026-11-27, `?semaine` de l'écran TV. La validation `/^\d{4}-\d{2}-\d{2}$/`,
 écrite par un script en ligne, est arrivée dans le fichier sous la forme `/^d{4}-d{2}-d{2}$/` :
 expression valide, qui ne reconnaît plus aucune date → paramètre ignoré, le jour J restait en
 tête. Ni `tsc` ni le build ne le voient. La même faute dormait dans trois routes

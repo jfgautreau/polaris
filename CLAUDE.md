@@ -56,7 +56,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
 6. **PowerShell 5.1** : message de commit multi-lignes via here-string `@'…'@` (le `'@`
    en colonne 0) ou `git commit -F`. **Jamais** `Get-Content`/`Set-Content`/`Out-File`
    pour éditer un fichier source accentué (mojibake + BOM) : outil Edit ou Node.
-   Une **expression régulière** (`d`…) ne s'écrit jamais par heredoc, `node -e` ou `sed` (la barre oblique se perd en silence, `lessons.md` L66) : outil Edit, ou script fichier en `String.raw`.
+   Une **expression régulière** (`\d`…) ne s'écrit jamais par heredoc, `node -e` ou `sed` (la barre oblique se perd en silence, `lessons.md` L66) : outil Edit, ou script fichier en `String.raw`.
 7. **Toute lecture Supabase pouvant dépasser 1000 lignes passe par `fetchAll()`**
    (`src/lib/fetch-all.ts`) : PostgREST tronque à 1000 **sans erreur**. Concernées :
    `matrice`, `personne_competence`, `placement`, `ouverture_quart`, `contrat_periode`, et
