@@ -147,6 +147,20 @@ export default async function AtelierPlanning({
   const byPerson = new Map<string, PlacementRow[]>(); // `${personne_id}:${iso}`
   const openDays = new Set<string>();   // jours (iso) ouverts par l Ordonnancement
   const tpSet = new Set<string>();      // `${personne_id}:${iso}` bloque par temps partiel
+  // Personnes affichées SANS aucune affectation poste sur la fenêtre, seulement pour
+  // un motif démasqué (Formation…) : quart(s) de leur équipe ces jours-là, qui
+  // décident de leur section (null = pas d'équipe → Matin). Cf. plus bas.
+  const quartsSansPoste = new Map<string, Set<string | null>>();
+  // Quart de l'équipe un jour donné (quart fixe, sinon rotation de la semaine) :
+  // posé dans le bloc TP, qui lit déjà la rotation.
+  let quartEquipeLe: (equipeId: string | null, iso: string) => string | null = () => null;
+  // Motifs démasqués dans Param. RH (0098) : lus tôt, ils servent au roster ET aux cases.
+  const pMotifsVisibles = admin
+    .from("motif_absence")
+    .select("id, libelle")
+    .eq("site_id", site.id)
+    .eq("masque_affichage", false)
+    .returns<{ id: string; libelle: string }[]>();
 
   if (posteIds.length) {
     // Placements du site sur la fenêtre, avec le nom de la personne (une seule
@@ -249,6 +263,11 @@ export default async function AtelierPlanning({
       const mondaySet = new Set(isos.map((iso) => isoDate(mondayOf(new Date(iso + "T00:00")))));
       const rotByMonday = new Map<string, Record<string, string>>();
       for (const m of mondaySet) rotByMonday.set(m, rotationForWeek(rotRefs, m));
+      quartEquipeLe = (equipeId, iso) => {
+        if (!equipeId) return null;
+        const rot = rotByMonday.get(isoDate(mondayOf(new Date(iso + "T00:00")))) ?? {};
+        return quartFixe.get(equipeId) ?? rot[equipeId] ?? null;
+      };
       // Créneau (matin/aprem/null) d'un quart : lu sur la colonne `quart.creneau`,
       // JAMAIS déduit du code (à La Vraie Croix le code `apres_midi` porte le
       // créneau « matin » — deviner par le code inverserait les demi-journées TP).
@@ -346,6 +365,45 @@ export default async function AtelierPlanning({
         displayById.set(r.personne_id, { nom: p.nom, prenom: p.prenom, type_contrat: p.type_contrat });
       }
     }
+
+    // Absents « visibles » (2026-12-08) : une personne SANS aucune affectation poste
+    // sur la fenêtre (nulle part sur le site), mais absente pour un motif démasqué
+    // (Formation…), figure sur le planning de SON service — celui de son poste fixe,
+    // à défaut celui de sa fiche — dans la section du quart de son équipe. Avant,
+    // en formation deux jours et non placée les autres, elle n'apparaissait nulle part.
+    // Une personne placée ailleurs cette semaine reste sur ce planning-là (ses cases
+    // de formation y figurent déjà).
+    const { data: motifsVis } = await pMotifsVisibles;
+    const idsVisibles = (motifsVis ?? []).map((m) => m.id);
+    if (idsVisibles.length) {
+      const placeesPoste = new Set(plSite.map((r) => r.personne_id));
+      type AbsVis = {
+        personne_id: string;
+        jour: string;
+        personne: (Personne & { atelier_id: string | null; equipe_id: string | null; poste_fixe_id: string | null }) | null;
+      };
+      const absVis = await fetchAll<AbsVis>(() =>
+        admin
+          .from("placement")
+          .select("personne_id, jour, personne:personne_id(nom, prenom, type_contrat, atelier_id, equipe_id, poste_fixe_id)")
+          .eq("site_id", site.id)
+          .in("jour", isos)
+          .is("poste_id", null)
+          .in("motif_absence_id", idsVisibles)
+          .order("id")
+          .returns<AbsVis[]>()
+      );
+      for (const r of absVis) {
+        const p = r.personne;
+        if (!p || placeesPoste.has(r.personne_id)) continue;
+        const serviceMaison = (p.poste_fixe_id && posteInfo.get(p.poste_fixe_id)?.atelierId) || p.atelier_id;
+        if (serviceMaison !== atelier.id) continue;
+        if (!displayById.has(r.personne_id))
+          displayById.set(r.personne_id, { nom: p.nom, prenom: p.prenom, type_contrat: p.type_contrat });
+        const s = quartsSansPoste.get(r.personne_id) ?? quartsSansPoste.set(r.personne_id, new Set()).get(r.personne_id)!;
+        s.add(quartEquipeLe(p.equipe_id, r.jour));
+      }
+    }
   }
 
   // Personnes affichées, orphelins compris (découverts dans le bloc ci-dessus).
@@ -370,12 +428,6 @@ export default async function AtelierPlanning({
   // Commentaire de la PÉRIODE d'absence (saisi dans Absences), pour les seuls motifs
   // démasqués : repli quand la pendule du jour n'en porte pas.
   const absCommentaire = new Map<string, string>(); // `${personne}:${iso}` -> commentaire
-  const pMotifsVisibles = admin
-    .from("motif_absence")
-    .select("id, libelle")
-    .eq("site_id", site.id)
-    .eq("masque_affichage", false)
-    .returns<{ id: string; libelle: string }[]>();
   if (personIds.length) {
     // Plus de liste des personnes dans l'URL (2026-10-14) : absences du site sur
     // la fenêtre, triées en mémoire.
@@ -541,6 +593,8 @@ export default async function AtelierPlanning({
     for (const iso of isos)
       for (const r of byPerson.get(`${persId}:${iso}`) ?? [])
         if (r.poste_id && posteIci.has(r.poste_id)) s.add(sectionDuQuart(quartOuDefaut(r.quart_code, quarts)));
+    // Sans poste, seulement en formation (motif démasqué) : quart de son équipe.
+    for (const q of quartsSansPoste.get(persId) ?? []) s.add(sectionDuQuart(quartOuDefaut(q, quarts)));
     return s;
   };
   const sectionsParPers = new Map(personList.map((p) => [p.id, sectionsDe(p.id)] as const));
