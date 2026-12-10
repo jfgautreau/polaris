@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerClient, getAdminClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
-import { canWritePlacementData } from "@/lib/permissions";
+import { canWritePlacementData, canWriteModule } from "@/lib/permissions";
 import { getQuartsC, getVisiteReglagesC } from "@/lib/refdata";
 import { quartOuDefaut } from "@/lib/quarts";
 import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
 import { verifierIdSite } from "@/lib/verifier-site";
 import { alertesVisite } from "@/lib/visites-placement";
 import { enAvance } from "@/lib/en-avance";
-import { chargerCoupurePersonne, refusCoupure } from "@/lib/coupure-data";
+import { avecHoraire, chargerCoupurePersonne, refusCoupure, type ContexteCoupure } from "@/lib/coupure-data";
+import { lireHoraireAffectation, MSG_HORAIRE_INVALIDE, poserHoraire, restaurerHoraire } from "@/lib/coupure-horaire";
 
 // POST /api/placement/cell { personne_id, jour, equipe_id, value, forcer }
 //   value = ""  -> efface le placement
@@ -20,6 +21,9 @@ import { chargerCoupurePersonne, refusCoupure } from "@/lib/coupure-data";
 //     placement sur `poste_attendu`. Cette vue ne montre pas la case de la
 //     personne : sans ce garde, l'upsert sur (personne, jour) ecraserait en
 //     silence une absence saisie entre-temps.
+//   horaire = { debut, fin } (Planning, 2026-12-10) -> horaire spécifique saisi à
+//     la pendule après un refus pour la coupure de 11 h : l'affectation est jugée
+//     sur cet horaire, qui est enregistré AVANT elle (et rendu si elle échoue).
 export async function POST(req: NextRequest) {
   const profile = await getCurrentProfile();
   if (!profile) return NextResponse.json({ error: "Non authentifie" }, { status: 401 });
@@ -36,6 +40,7 @@ export async function POST(req: NextRequest) {
     poste_attendu?: string | null;
     lot?: string[];
     remplacer?: boolean;
+    horaire?: unknown;
   } | null;
 
   const personne_id = body?.personne_id;
@@ -92,6 +97,10 @@ export async function POST(req: NextRequest) {
   // non la faussete distingue les deux : sinon un depot volontaire hors numero se
   // verrait attribuer une place automatiquement.
   const numeroAuto = !!poste_id && body?.numero === undefined;
+
+  // Horaire saisi avec l'affectation (pendule rouverte après un refus de coupure).
+  const horaire = poste_id ? lireHoraireAffectation(body?.horaire) : undefined;
+  if (horaire === null) return NextResponse.json({ error: MSG_HORAIRE_INVALIDE }, { status: 400 });
 
   // Perf : les LECTURES de controle partent ENSEMBLE (2026-09-28), et depuis le
   // 2026-10-15 (journaux Supabase : ~11 appels par depot) elles sont REGROUPEES
@@ -197,14 +206,21 @@ export async function POST(req: NextRequest) {
   // Coupure de 11 h non respectée avec la veille ou le lendemain : refus absolu
   // (décision du 2026-12-08, aucun forçage). `lot` = jours écrits par la même
   // recopie du Planning, jugés sur la valeur recopiée.
+  // `horaire` : jugée sur l'horaire saisi à la pendule avec l'affectation.
+  let ctxCoupure: ContexteCoupure | null = null;
   if (poste_id && pCoupure) {
+    ctxCoupure = await pCoupure;
     const lot = Array.isArray(body?.lot) ? body.lot.filter((x): x is string => typeof x === "string") : [];
     const refus = refusCoupure(
-      await pCoupure,
+      horaire ? avecHoraire(ctxCoupure, personne_id, jour, horaire) : ctxCoupure,
       { personne_id, jour, poste_id, quart_code, numero_rotation, motif_absence_id: null },
       { lot },
     );
-    if (refus) return NextResponse.json({ error: refus.message, coupure: refus.defauts }, { status: 422 });
+    if (refus)
+      return NextResponse.json(
+        { error: refus.message, coupure: refus.defauts, periode: refus.periode, voisins: refus.voisins },
+        { status: 422 },
+      );
   }
 
   // Habilitations exigees par le poste. Sans confirmation explicite du client, on
@@ -216,6 +232,18 @@ export async function POST(req: NextRequest) {
       { error: manquantes.length ? "Habilitation manquante" : "À vérifier avec les RH", manquantes, alertesRh },
       { status: 428 },
     );
+  }
+
+  // Horaire saisi avec l'affectation : enregistré d'abord (même client que la
+  // pendule, /api/horaire-exception : service_role avec le droit Planning en
+  // écriture, sinon RLS), rendu tel qu'avant si l'affectation échoue ensuite.
+  const supaExc = horaire
+    ? (await canWriteModule(profile.role, "planning")) ? getAdminClient() : await getServerClient()
+    : null;
+  const horaireAvant = ctxCoupure?.maps.excMap.get(`${personne_id}:${jour}`);
+  if (horaire && supaExc) {
+    const errH = await poserHoraire(supaExc, { siteId, personneId: personne_id, jour, horaire, authId: profile.authId });
+    if (errH) return NextResponse.json({ error: errH }, { status: 403 });
   }
 
   // MULTI-SITE : site_id explicite pour le cas admin client (service_role).
@@ -239,6 +267,9 @@ export async function POST(req: NextRequest) {
     },
     { onConflict: "personne_id,jour" }
   );
-  if (error) return NextResponse.json({ error: error.message }, { status: 403 });
+  if (error) {
+    if (horaire && supaExc) await restaurerHoraire(supaExc, { siteId, personneId: personne_id, jour, avant: horaireAvant });
+    return NextResponse.json({ error: error.message }, { status: 403 });
+  }
   return NextResponse.json({ ok: true });
 }

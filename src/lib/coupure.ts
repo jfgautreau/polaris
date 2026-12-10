@@ -99,6 +99,54 @@ export function texteDefaut(d: DefautCoupure): string {
   return `repos de ${libelleRepos(d.reposMin)} avec ${d.sens === "veille" ? "la veille" : "le lendemain"} (${libelleJour(d.avec)})`;
 }
 
+// ─── Refus détaillé du Planning (2026-12-10) ──────────────────────────────────
+// Le refus d'une affectation renvoie, en plus du message, la période qui aurait
+// été appliquée et celles de la veille et du lendemain : l'écran en tire une
+// phrase nominative et rouvre la pendule préremplie, qu'il contrôle à la frappe.
+
+/** Périodes travaillées autour d'un jour (null = rien à contrôler ce jour-là). */
+export type VoisinsCoupure = { veille: Periode | null; lendemain: Periode | null };
+
+/** « HH:MM » d'un instant (minutes depuis 1970, calendrier). */
+export function hmDe(min: number): string {
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** Jour (iso) d'un instant : une nuit qui finit à 05:00 finit le lendemain. */
+export function isoDe(min: number): string {
+  return new Date(Math.floor(min / 1440) * 86400000).toISOString().slice(0, 10);
+}
+
+const JOURS_LONGS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+/** « mardi 08/12 ». */
+export function jourLong(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return `${JOURS_LONGS[dow]} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+}
+
+/** Défauts d'une période envisagée sur `iso`, face à des voisins connus. */
+export function defautsAvecVoisins(iso: string, p: Periode, v: VoisinsCoupure): DefautCoupure[] {
+  const hier = decalerIso(iso, -1);
+  const demain = decalerIso(iso, 1);
+  return defautsDuJour(iso, p, (x) => (x === hier ? v.veille : x === demain ? v.lendemain : null));
+}
+
+/**
+ * Phrase d'un défaut, au nom de la personne :
+ * « Paul finit à 21:00 mardi 08/12, ne peut pas commencer à 05:00 mercredi 09/12 :
+ *   8 h de repos au lieu de 11 h ».
+ */
+export function phraseCoupure(nom: string, p: Periode, d: DefautCoupure, v: VoisinsCoupure): string {
+  const repos = `${libelleRepos(d.reposMin)} de repos au lieu de ${REPOS_MIN_HEURES} h`;
+  const voisin = d.sens === "veille" ? v.veille : v.lendemain;
+  if (!voisin) return `${nom} : ${repos} (${texteDefaut(d)})`;
+  if (d.sens === "veille")
+    return `${nom} finit à ${hmDe(voisin.fin)} ${jourLong(isoDe(voisin.fin))}, ne peut pas commencer à ${hmDe(p.debut)} ${jourLong(isoDe(p.debut))} : ${repos}`;
+  return `${nom} commence à ${hmDe(voisin.debut)} ${jourLong(isoDe(voisin.debut))}, ne peut pas finir à ${hmDe(p.fin)} ${jourLong(isoDe(p.fin))} : ${repos}`;
+}
+
 /** Message de refus d'une écriture. */
 export function messageRefusCoupure(iso: string, defauts: DefautCoupure[]): string {
   return `Coupure de ${REPOS_MIN_HEURES} h non respectée le ${libelleJour(iso)} : ${defauts.map(texteDefaut).join(" ; ")}. Affectation refusée — changez l'horaire (pendule) ou l'affectation voisine.`;

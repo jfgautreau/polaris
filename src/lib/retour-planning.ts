@@ -4,8 +4,13 @@
 // « ‹ Planning » qui rouvre le Planning avec ses filtres.
 // Seules des clés connues sont reprises (valeurs bornées) : le chemin de retour
 // reste toujours /planning, jamais une adresse venue de l'URL.
+// Service et équipe peuvent être des LISTES (« a,b », multi-sélection du
+// 2026-12-10) : bornées par élément (lireListe : 20 valeurs de 100 caractères au
+// plus), jamais coupées au milieu d'un identifiant.
+import { ecrireListe, lireListe } from "@/lib/planning-filtres";
 
-const CLES = ["semaine", "atelier", "quart", "equipe", "vue", "search", "cond", "par", "interim", "pend"] as const;
+const CLES = ["semaine", "atelier", "quart", "equipe", "vue", "search", "cond", "par", "interim", "pend", "mgr"] as const;
+const LISTES = new Set<string>(["atelier", "equipe"]);
 
 /** Filtres du Planning nettoyés (chaîne de requête, vide si aucun). */
 export function filtresRetour(brut: string | null | undefined): string {
@@ -14,7 +19,9 @@ export function filtresRetour(brut: string | null | undefined): string {
   const out = new URLSearchParams();
   for (const k of CLES) {
     const v = recu.get(k);
-    if (v) out.set(k, v.slice(0, 100));
+    if (!v) continue;
+    const propre = LISTES.has(k) ? ecrireListe(lireListe(v).map((x) => x.slice(0, 100))) : v.slice(0, 100);
+    if (propre) out.set(k, propre);
   }
   return out.toString();
 }

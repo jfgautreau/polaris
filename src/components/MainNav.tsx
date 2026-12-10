@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { NavIcon, NAV_COLOR } from "@/components/NavIcons";
 import { COOKIE_QUART, COOKIE_PLACEMENT_SERVICE, ecrireCookieSession } from "@/lib/filtres-session";
+import { premiereValeur } from "@/lib/planning-filtres";
 
 type L = { key: string; href: string; label: string };
 
@@ -21,6 +22,10 @@ type L = { key: string; href: string; label: string };
 //   - quart   : Planning, Placement, Bilans. Pris dans l'URL courante, sinon dans
 //     la mémoire de session (`quartSession`, lue par AppHeader côté serveur).
 // Bilans : service + quart seulement (le Cockpit les transmet aux rapports).
+// Multi-sélection du Planning (?atelier=a,b / ?equipe=a,b, 2026-12-10) : les
+// autres écrans ne lisent qu'UNE valeur ; on leur transmet la PREMIÈRE de la liste
+// (`premiereValeur`). Le report ne se fait que vers un AUTRE écran, donc le
+// Planning ne reçoit jamais lui-même une liste tronquée par ce menu.
 type Ecran = { search?: boolean; equipe?: "planning" | "simple"; service?: string; quart?: boolean };
 const ECRANS: Record<string, Ecran> = {
   "/planning": { search: true, equipe: "planning", service: "atelier", quart: true },
@@ -67,13 +72,13 @@ export default function MainNav({
     if (search && dst.search) p.set("search", search);
 
     // Équipe : traduction entre les deux dialectes.
-    const equipe = src.equipe ? sp.get("equipe") ?? "" : "";
+    const equipe = src.equipe ? premiereValeur(sp.get("equipe")) : "";
     if (equipe && dst.equipe) {
       if (equipe !== "all") p.set("equipe", equipe);
       else if (src.equipe === "planning" && dst.equipe === "planning") p.set("equipe", "all");
     }
 
-    const service = src.service ? sp.get(src.service) : null;
+    const service = src.service ? premiereValeur(sp.get(src.service)) : null;
     if (service && dst.service) p.set(dst.service, service);
 
     if (dst.quart) {

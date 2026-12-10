@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decalerIso, defautsDuJour, defautsPersonne, libelleJour, libelleRepos, messageRefusCoupure, periode, type Periode } from "./coupure";
+import { decalerIso, defautsAvecVoisins, defautsDuJour, defautsPersonne, hmDe, isoDe, jourLong, libelleJour, libelleRepos, messageRefusCoupure, periode, phraseCoupure, type Periode } from "./coupure";
 
 const P = (iso: string, d: string, f: string) => periode(iso, d, f)!;
 
@@ -52,6 +52,39 @@ describe("defautsDuJour", () => {
     const d = defautsPersonne(m);
     expect(d.get("2026-12-14")?.[0]).toMatchObject({ sens: "veille", reposMin: 7 * 60 });
     expect(d.get("2026-12-13")?.[0]).toMatchObject({ sens: "lendemain", reposMin: 7 * 60 });
+  });
+});
+
+describe("refus détaillé (Planning)", () => {
+  const veille = P("2026-12-08", "13:00", "21:00");
+  it("heures et jours d'un instant, nuit comprise", () => {
+    const n = P("2026-12-08", "21:00", "05:00");
+    expect(hmDe(n.debut)).toBe("21:00");
+    expect(hmDe(n.fin)).toBe("05:00");
+    expect(isoDe(n.debut)).toBe("2026-12-08");
+    expect(isoDe(n.fin)).toBe("2026-12-09");
+    expect(jourLong("2026-12-09")).toBe("mercredi 09/12");
+  });
+  it("phrase avec la veille", () => {
+    const p = P("2026-12-09", "05:00", "13:00");
+    const v = { veille, lendemain: null };
+    const [d] = defautsAvecVoisins("2026-12-09", p, v);
+    expect(phraseCoupure("Paul", p, d, v)).toBe(
+      "Paul finit à 21:00 mardi 08/12, ne peut pas commencer à 05:00 mercredi 09/12 : 8 h de repos au lieu de 11 h",
+    );
+  });
+  it("phrase avec le lendemain", () => {
+    const p = P("2026-12-08", "13:00", "21:00");
+    const v = { veille: null, lendemain: P("2026-12-09", "05:00", "13:00") };
+    const [d] = defautsAvecVoisins("2026-12-08", p, v);
+    expect(phraseCoupure("Paul", p, d, v)).toBe(
+      "Paul commence à 05:00 mercredi 09/12, ne peut pas finir à 21:00 mardi 08/12 : 8 h de repos au lieu de 11 h",
+    );
+  });
+  it("un horaire corrigé respecte les 11 h", () => {
+    const v = { veille, lendemain: null };
+    expect(defautsAvecVoisins("2026-12-09", P("2026-12-09", "08:00", "16:00"), v)).toEqual([]);
+    expect(defautsAvecVoisins("2026-12-09", P("2026-12-09", "07:59", "16:00"), v)).toHaveLength(1);
   });
 });
 

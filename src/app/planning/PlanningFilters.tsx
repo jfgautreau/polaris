@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { reporterFiltresPersonnes } from "./filtres-personnes";
+import { basculerSelection, ecrireListe, lireListe } from "@/lib/planning-filtres";
 
 type Opt = { id: string; label: string; couleur?: string };
 
@@ -10,6 +11,7 @@ type Opt = { id: string; label: string; couleur?: string };
 //   • absent        -> "Auto"   : equipes du quart cette semaine (rotation + fixe).
 //   • ?equipe=all   -> "Toutes" : aucune equipe filtree.
 //   • ?equipe=<id>  -> une equipe precise.
+//   • ?equipe=<id>,<id> -> plusieurs equipes (Ctrl+clic / Cmd+clic, 2026-12-10).
 // Auto est le defaut a l'ouverture ; l'utilisateur force en cliquant Toutes ou une
 // equipe. Le calcul de l'ensemble « Auto » vit cote serveur (page.tsx).
 export default function PlanningFilters({
@@ -50,6 +52,12 @@ export default function PlanningFilters({
 
   const isAuto = equipe === "";
   const isAll = equipe === "all";
+  // Equipes choisies (aucune en Auto / Toutes) : Ctrl+clic ajoute ou retire.
+  const choisies = isAll ? [] : lireListe(equipe);
+  const clic = (id: string, e: React.MouseEvent) => {
+    const liste = basculerSelection(choisies, id, e.ctrlKey || e.metaKey);
+    go(ecrireListe(liste)); // liste vide -> Auto
+  };
 
   return (
     <div className="filterrow" style={{ opacity: pending ? 0.5 : 1, transition: "opacity .1s" }}>
@@ -74,10 +82,11 @@ export default function PlanningFilters({
           <button
             key={e.id}
             type="button"
-            className={equipe === e.id ? "seg active" : "seg"}
-            onClick={() => go(e.id)}
+            className={choisies.includes(e.id) ? "seg active" : "seg"}
+            onClick={(ev) => clic(e.id, ev)}
+            title="Ctrl+clic : ajouter ou retirer cette équipe de la sélection"
             style={
-              equipe === e.id && e.couleur
+              choisies.includes(e.id) && e.couleur
                 ? { background: e.couleur, color: "#1e293b", borderColor: e.couleur }
                 : undefined
             }

@@ -25,3 +25,11 @@ describe("retour au Planning depuis l'Affichage", () => {
     expect(avecRetour("/affichage/impression?atelier=a1", "quart=matin")).toBe("/affichage/impression?atelier=a1&retour=quart%3Dmatin");
   });
 });
+
+describe("filtresRetour — listes (multi-sélection)", () => {
+  it("garde plusieurs services entiers, au-delà de 100 caractères", () => {
+    const ids = ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", "33333333-3333-3333-3333-333333333333"];
+    expect(new URLSearchParams(filtresRetour(`atelier=${ids.join(",")}&mgr=1`)).get("atelier")).toBe(ids.join(","));
+    expect(new URLSearchParams(filtresRetour("mgr=1")).get("mgr")).toBe("1");
+  });
+});

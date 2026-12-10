@@ -10,6 +10,7 @@ import { FillIcon } from "@/components/icons";
 import { confirmerPrefill, chargerSemaine } from "@/lib/prefill-semaine";
 import { texteSurCouleur } from "./QuartBandeau";
 import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type CaseCible } from "@/lib/planning-recopie";
+import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
 // le même partout en « Suivre le quart », celui de l'équipe en « Suivre l'équipe ».
@@ -40,15 +41,25 @@ type Group = { ligneNom: string; ligneId: string; atelierNom?: string; postes: P
 // arrivent par le meme 428 et la meme modale — une seule confirmation suffit.
 type Refus = { manquantes: string[]; alertes: string[] };
 // `message` : refus expliqué par le serveur (422 : coupure de 11 h, hors contrat,
-// hors cycle…), affiché tel quel ; `coupure` = refus pour la coupure de 11 h.
-type ResultatEcriture = { ok: true } | { ok: false; refus: Refus | null; message?: string; coupure?: boolean };
+// hors cycle…), affiché tel quel ; `coupure` = refus pour la coupure de 11 h, avec
+// son `detail` (période qui aurait été appliquée, veille et lendemain) : la
+// pendule de la case se rouvre, préremplie, et contrôle l'horaire à la frappe.
+type DetailCoupure = { defauts: DefautCoupure[]; periode: Periode | null; voisins: VoisinsCoupure };
+type ResultatEcriture = { ok: true } | { ok: false; refus: Refus | null; message?: string; coupure?: boolean; detail?: DetailCoupure };
 async function lireMessage(res: Response): Promise<ResultatEcriture> {
-  const j = (await res.json().catch(() => ({}))) as { error?: string; coupure?: unknown };
+  const j = (await res.json().catch(() => ({}))) as { error?: string; coupure?: unknown; periode?: unknown; voisins?: unknown };
+  const coupure = Array.isArray(j.coupure);
+  const detail: DetailCoupure | undefined =
+    coupure && j.voisins && typeof j.voisins === "object"
+      ? { defauts: j.coupure as DefautCoupure[], periode: (j.periode as Periode | null) ?? null, voisins: j.voisins as VoisinsCoupure }
+      : undefined;
   return {
     ok: false,
     refus: null,
-    message: res.status === 422 && typeof j.error === "string" ? j.error : undefined,
-    coupure: Array.isArray(j.coupure),
+    // 422 : refus expliqué ; 400 / 403 portent aussi un message lisible.
+    message: typeof j.error === "string" && j.error ? j.error : undefined,
+    coupure,
+    detail,
   };
 }
 async function lireRefus(res: Response): Promise<Refus> {
@@ -88,7 +99,9 @@ async function envoyerDeplacement(body: Record<string, unknown>): Promise<Result
 }
 // `texte` : couleur du texte sur le fond du motif (calculée par la page, cf. couleur-texte.ts).
 type Motif = { id: string; code: string; couleur: string; texte?: string; libelle?: string };
-type Personne = { id: string; label: string; equipe_id: string | null; editable: boolean; color?: string; interim?: boolean };
+// `fondNom` : fond du nom d'un intérimaire au Planning (jaune, gris pour une
+// femme — src/lib/planning-interim.ts) ; absent = jaune commun.
+type Personne = { id: string; label: string; equipe_id: string | null; editable: boolean; color?: string; interim?: boolean; fondNom?: string };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -195,6 +208,33 @@ const valueTitre = (ctx: ContexteGrille, v: string) =>
   : v.startsWith("m:") ? (ctx.motifs.find((mo) => `m:${mo.id}` === v)?.libelle ?? "")
   : (ctx.posteTitreAll[v] ?? "");
 const BROUILLON_VIDE: Brouillon = { debut: "", fin: "", motif: "" };
+// Horaire saisi dans la pendule rouverte après un refus de coupure.
+type HoraireSaisi = { debut: string; fin: string };
+// Refus de coupure en attente : case visée (saisie) ou déplacement (glisser-déposer).
+type AskCoupure = {
+  pid: string;
+  iso: string;
+  eq: string | null;
+  value: string;
+  depuis: { pid: string; iso: string } | null;
+  detail: DetailCoupure;
+  message: string;
+  debut: string;
+  fin: string;
+  /** Nouveau refus du serveur sur l'horaire saisi. */
+  erreur: string;
+};
+
+// Verdict de l'horaire saisi dans la pendule de la coupure (calcul pur, hors
+// composant) : complet, et 11 h de repos avec la veille et le lendemain.
+function verdictHoraireCoupure(a: AskCoupure | null, nom: string): { ok: boolean; texte: string } {
+  if (!a) return { ok: false, texte: "" };
+  const p = periode(a.iso, a.debut, a.fin);
+  if (!p || a.debut === a.fin) return { ok: false, texte: "Saisissez une heure de début et une heure de fin." };
+  const defauts = defautsAvecVoisins(a.iso, p, a.detail.voisins);
+  if (defauts.length) return { ok: false, texte: defauts.map((d) => phraseCoupure(nom, p, d, a.detail.voisins)).join(" · ") };
+  return { ok: true, texte: "✓ Repos de 11 h respecté avec la veille et le lendemain." };
+}
 
 const LignePlanning = memo(function LignePlanning({
   pers,
@@ -248,7 +288,7 @@ const LignePlanning = memo(function LignePlanning({
             verticalAlign: "middle",
           }}
         />
-        <span style={pers.interim ? { background: INTERIM_BG, borderRadius: 3, padding: "0 4px" } : undefined}>{pers.label}</span>
+        <span style={pers.interim ? { background: pers.fondNom ?? INTERIM_BG, borderRadius: 3, padding: "0 4px" } : undefined}>{pers.label}</span>
         {!pers.editable && <span className="muted"> (lecture)</span>}
       </td>
       {days.map((d, i) => {
@@ -707,10 +747,16 @@ export default function PlanningGrid({
   const [selected, setSelected] = useState<string | null>(null);
   const [pick, setPick] = useState<{ pid: string; iso: string; eq: string | null; left: number; right: number; top: number; bottom: number } | null>(null);
   // Demande de forcage en attente : le poste vise exige une habilitation absente.
-  const [askHab, setAskHab] = useState<{ pid: string; iso: string; eq: string | null; value: string; refus: Refus } | null>(null);
+  const [askHab, setAskHab] = useState<{ pid: string; iso: string; eq: string | null; value: string; refus: Refus; horaire?: HoraireSaisi } | null>(null);
   // Glisser-deposer : demande de forcage sur un DEPLACEMENT (poste deplace sur une
   // personne non habilitee), case source/cible en cours de drag/survol.
-  const [askMove, setAskMove] = useState<{ fromPid: string; fromIso: string; toPid: string; toIso: string; value: string; refus: Refus } | null>(null);
+  const [askMove, setAskMove] = useState<{ fromPid: string; fromIso: string; toPid: string; toIso: string; value: string; refus: Refus; horaire?: HoraireSaisi } | null>(null);
+  // Coupure de 11 h (2026-12-10) : affectation (ou déplacement) refusée. La
+  // pendule de la case se rouvre, préremplie avec l'horaire qui aurait été
+  // appliqué ; un horaire qui respecte les 11 h est enregistré PUIS l'affectation
+  // posée (même requête), Annuler n'écrit rien.
+  const [askCoupure, setAskCoupure] = useState<AskCoupure | null>(null);
+  const [coupureEnvoi, setCoupureEnvoi] = useState(false);
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   // Recherche par nom : filtre uniquement les lignes affichees (indicateurs inchanges).
@@ -1040,8 +1086,31 @@ export default function PlanningGrid({
   // « Suivre l'équipe »).
   // `lot` (recopie) : jours de la personne écrits par la même opération, que le
   // serveur juge sur la valeur recopiée pour la coupure de 11 h.
-  function postCell(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false, lot?: string[]) {
-    return envoyerCase({ personne_id: pid, jour: iso, equipe_id, value, quart: quartParIso[iso], ...(forcer ? { forcer: true } : {}), ...(lot ? { lot } : {}) });
+  // `horaire` : horaire spécifique saisi après un refus de coupure, enregistré
+  // par le serveur avec l'affectation.
+  function postCell(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false, lot?: string[], horaire?: HoraireSaisi) {
+    return envoyerCase({ personne_id: pid, jour: iso, equipe_id, value, quart: quartParIso[iso], ...(forcer ? { forcer: true } : {}), ...(lot ? { lot } : {}), ...(horaire ? { horaire } : {}) });
+  }
+
+  // Refus pour la coupure de 11 h : rouvre la pendule de la case (préremplie
+  // avec l'horaire qui aurait été appliqué), ou y affiche le nouveau refus si
+  // l'horaire saisi ne convient toujours pas.
+  function ouvrirCoupure(o: { pid: string; iso: string; eq: string | null; value: string; depuis: { pid: string; iso: string } | null }, detail: DetailCoupure, message: string, horaire?: HoraireSaisi) {
+    const p = detail.periode;
+    setAskCoupure({
+      ...o,
+      detail,
+      message,
+      debut: horaire ? horaire.debut : p ? hmDe(p.debut) : "",
+      fin: horaire ? horaire.fin : p ? hmDe(p.fin) : "",
+      erreur: horaire ? message : "",
+    });
+  }
+  // Horaire enregistré avec l'affectation : la pendule de la case le montre
+  // (commentaire déjà saisi conservé, comme côté serveur).
+  function retenirHoraire(pid: string, iso: string, horaire: HoraireSaisi) {
+    const k = excKey(pid, iso);
+    setExc((s) => ({ ...s, [k]: { debut: horaire.debut, fin: horaire.fin, motif: s[k]?.motif ?? "" } }));
   }
 
   // Pré-remplissage des postes fixes d'UNE semaine (bouton dans l'entête, à la
@@ -1064,23 +1133,35 @@ export default function PlanningGrid({
     setTimeout(() => setSaving("idle"), res === "rien" ? 2000 : 3000);
   }
 
-  async function change(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false) {
+  async function change(pid: string, iso: string, equipe_id: string | null, value: string, forcer = false, horaire?: HoraireSaisi) {
     const k = key(pid, iso);
     const prev = vals[k] ?? "";
     setVals((s) => ({ ...s, [k]: value }));
     setSaving("saving");
-    const r = await postCell(pid, iso, equipe_id, value, forcer);
+    const r = await postCell(pid, iso, equipe_id, value, forcer, undefined, horaire);
     if (r.ok) {
       setSaving("saved");
+      if (horaire) {
+        retenirHoraire(pid, iso, horaire);
+        setAskCoupure(null);
+      }
     } else {
       setVals((s) => ({ ...s, [k]: prev })); // refus serveur : on annule le changement
       if (r.refus) {
         // Meme comportement qu'au Placement : on propose de forcer, en nommant
         // ce qui manque. Sans cette fenetre, le Planning refusait sans rien dire.
         setSaving("idle");
-        setAskHab({ pid, iso, eq: equipe_id, value, refus: r.refus });
+        setAskCoupure(null);
+        setAskHab({ pid, iso, eq: equipe_id, value, refus: r.refus, horaire });
         return;
       }
+      if (r.detail) {
+        // Coupure de 11 h : pendule rouverte (cf. `askCoupure`), jamais un refus muet.
+        setSaving("idle");
+        ouvrirCoupure({ pid, iso, eq: equipe_id, value, depuis: null }, r.detail, r.message ?? "", horaire);
+        return;
+      }
+      if (horaire) setAskCoupure(null);
       if (r.message) {
         // Refus expliqué (coupure de 11 h…) : on le dit, au lieu d'un « Échec » muet.
         setSaving("idle");
@@ -1097,7 +1178,7 @@ export default function PlanningGrid({
   // (source non draggable) ; on ne lache jamais sur une case occupee (cible refusee
   // cote client, et 409 cote serveur). Un poste deplace sur une autre personne
   // re-verifie ses habilitations -> 428 -> modale de forcage `askMove`.
-  async function moveCell(fromPid: string, fromIso: string, toPid: string, toIso: string, forcer = false) {
+  async function moveCell(fromPid: string, fromIso: string, toPid: string, toIso: string, forcer = false, horaire?: HoraireSaisi) {
     const fromK = key(fromPid, fromIso);
     const toK = key(toPid, toIso);
     if (fromK === toK) return;
@@ -1114,16 +1195,28 @@ export default function PlanningGrid({
       equipe_id: toPers.equipe_id,
       quart: quartParIso[toIso],
       ...(forcer ? { forcer: true } : {}),
+      ...(horaire ? { horaire } : {}),
     });
     if (r.ok) {
       setSaving("saved");
+      if (horaire) {
+        retenirHoraire(toPid, toIso, horaire);
+        setAskCoupure(null);
+      }
     } else if (r.refus) {
       setVals((s) => ({ ...s, [toK]: prevTo, [fromK]: value })); // annule l'optimiste
       setSaving("idle");
-      setAskMove({ fromPid, fromIso, toPid, toIso, value, refus: r.refus });
+      setAskCoupure(null);
+      setAskMove({ fromPid, fromIso, toPid, toIso, value, refus: r.refus, horaire });
       return;
     } else {
       setVals((s) => ({ ...s, [toK]: prevTo, [fromK]: value })); // rollback complet
+      if (r.detail) {
+        setSaving("idle");
+        ouvrirCoupure({ pid: toPid, iso: toIso, eq: toPers.equipe_id, value, depuis: { pid: fromPid, iso: fromIso } }, r.detail, r.message ?? "", horaire);
+        return;
+      }
+      if (horaire) setAskCoupure(null);
       if (r.message) {
         setSaving("idle");
         annoncer(r.message, 9000);
@@ -1457,6 +1550,27 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     recopierHoraire: (pid, iso) => implRef.current?.recopierHoraire(pid, iso),
   }));
 
+  // Pendule de la coupure : phrases du refus, verdict de l'horaire saisi (règles
+  // pures de src/lib/coupure.ts, mêmes que le serveur, qui revérifie).
+  const nomCoupure = askCoupure ? persById.get(askCoupure.pid)?.label ?? "Cette personne" : "";
+  const periodeRefusee = askCoupure ? askCoupure.detail.periode : null;
+  const phrasesCoupure: string[] = !askCoupure
+    ? []
+    : periodeRefusee
+      ? askCoupure.detail.defauts.map((d) => phraseCoupure(nomCoupure, periodeRefusee, d, askCoupure.detail.voisins))
+      : [askCoupure.message];
+  const verdictCoupure = verdictHoraireCoupure(askCoupure, nomCoupure);
+  const majCoupure = (patch: Partial<HoraireSaisi>) => setAskCoupure((a) => (a ? { ...a, ...patch, erreur: "" } : a));
+  async function validerCoupure() {
+    const a = askCoupure;
+    if (!a || !verdictHoraireCoupure(a, nomCoupure).ok) return;
+    const horaire = { debut: a.debut, fin: a.fin };
+    setCoupureEnvoi(true);
+    if (a.depuis) await moveCell(a.depuis.pid, a.depuis.iso, a.pid, a.iso, false, horaire);
+    else await change(a.pid, a.iso, a.eq, a.value, false, horaire);
+    setCoupureEnvoi(false);
+  }
+
   return (
     <>
       {/* Ligne « recherche + actions » (entre les filtres et la grille).
@@ -1492,9 +1606,15 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
 
       {/* Tableau 1 : en-tetes (dates) + bilan/alertes retractable (fixe) */}
       <div className="card" style={{ overflowX: "hidden", overflowY: "auto", scrollbarGutter: "stable", position: "relative", padding: "6px 12px" }}>
-        <div style={{ position: "absolute", top: 8, right: 12, fontSize: 12, fontWeight: 600, color: saving === "error" ? "var(--danger)" : saving === "saved" ? "var(--ok)" : "var(--muted)" }}>
-          {saving === "saving" ? "Enregistrement..." : recopieTxt ? recopieTxt : saving === "saved" ? "Enregistré" : saving === "error" ? "Échec" : ""}
-        </div>
+        {/* État d'enregistrement. ⚠️ z-index + fond : sans eux, ce repère (et
+            tout refus expliqué qui s'y affichait) restait CACHÉ sous les en-têtes
+            figés de la grille (position sticky, z-index 20 à 25) — d'où des refus
+            « silencieux », coupure de 11 h comprise (corrigé le 2026-12-10). */}
+        {saving !== "idle" && (
+          <div style={{ position: "absolute", top: 4, right: 12, zIndex: 30, background: "#fff", borderRadius: 6, padding: "2px 8px", boxShadow: "0 1px 4px rgba(0,0,0,0.12)", fontSize: 12, fontWeight: 600, color: saving === "error" ? "var(--danger)" : saving === "saved" ? "var(--ok)" : "var(--muted)" }}>
+            {saving === "saving" ? "Enregistrement..." : saving === "saved" ? "Enregistré" : "Échec"}
+          </div>
+        )}
 
       <table ref={headTableRef} className="matrix" style={tStyle} onMouseOver={onCellOver} onMouseLeave={onCellLeave}>
         <Cols />
@@ -1850,7 +1970,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                 onClick={() => {
                   const a = askHab;
                   setAskHab(null);
-                  change(a.pid, a.iso, a.eq, a.value, true);
+                  change(a.pid, a.iso, a.eq, a.value, true, a.horaire);
                 }}
               >
                 Oui, je force
@@ -1895,12 +2015,74 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                 onClick={() => {
                   const a = askMove;
                   setAskMove(null);
-                  moveCell(a.fromPid, a.fromIso, a.toPid, a.toIso, true);
+                  moveCell(a.fromPid, a.fromIso, a.toPid, a.toIso, true, a.horaire);
                 }}
               >
                 Oui, je force
               </button>
             </div>
+        </ModaleDeplacable>
+      )}
+
+      {/* Compte rendu (recopie) et refus expliqués : bandeau FIXE en bas, au-dessus
+          de tout — jamais sous les en-têtes figés de la grille. Clic = fermer. */}
+      {recopieTxt && (
+        <div
+          role="status"
+          onClick={() => setRecopieTxt("")}
+          title="Cliquer pour fermer"
+          style={{ position: "fixed", left: "50%", bottom: 20, transform: "translateX(-50%)", zIndex: 120, maxWidth: "min(760px, calc(100vw - 32px))", padding: "10px 16px", borderRadius: 8, background: "#1e293b", color: "#fff", fontSize: 13, lineHeight: 1.4, boxShadow: "0 6px 20px rgba(0,0,0,0.25)", cursor: "pointer" }}
+        >
+          {recopieTxt}
+        </div>
+      )}
+
+      {/* Coupure de 11 h : refus expliqué + pendule de la case visée, préremplie
+          avec l'horaire qui aurait été appliqué et contrôlée à la frappe. Valider
+          = horaire enregistré PUIS affectation posée (une seule requête) ;
+          Annuler = rien n'est écrit. */}
+      {askCoupure && (
+        <ModaleDeplacable onClose={() => setAskCoupure(null)} largeur={500} zIndex={95}>
+          <h2 className="mdd-drag" style={{ margin: "0 0 8px", fontSize: 18, color: "#c2410c", cursor: "grab" }}>
+            🕐 Coupure de 11 h non respectée
+          </h2>
+          {phrasesCoupure.map((t, i) => (
+            <p key={i} style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 600 }}>{t}</p>
+          ))}
+          <p className="muted" style={{ margin: "0 0 12px", fontSize: 12 }}>
+            {askCoupure.depuis ? "Déplacement" : "Affectation"} sur <strong>{posteLabel[askCoupure.value] ?? posteLabelAll[askCoupure.value] ?? "?"}</strong> le {jourLong(askCoupure.iso)}.
+            Saisissez un horaire spécifique qui respecte les 11 h : il sera enregistré, puis l&apos;affectation posée. Annuler n&apos;écrit rien.
+          </p>
+          <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
+            <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "var(--muted)" }}>
+              Début
+              <input type="time" value={askCoupure.debut} onChange={(ev) => majCoupure({ debut: ev.target.value })} style={{ fontSize: 14, padding: "4px 6px" }} />
+            </label>
+            <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "var(--muted)" }}>
+              Fin
+              <input type="time" value={askCoupure.fin} onChange={(ev) => majCoupure({ fin: ev.target.value })} style={{ fontSize: 14, padding: "4px 6px" }} />
+            </label>
+          </div>
+          <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: verdictCoupure.ok ? "var(--ok)" : "#b91c1c" }}>
+            {verdictCoupure.texte}
+          </p>
+          {askCoupure.erreur !== "" && (
+            <p style={{ margin: "0 0 10px", fontSize: 12, color: "#b91c1c" }}>{askCoupure.erreur}</p>
+          )}
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button type="button" className="btn-sm btn-ghost" style={{ margin: 0 }} onClick={() => setAskCoupure(null)}>
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="btn-sm"
+              style={{ margin: 0, fontWeight: 700, opacity: verdictCoupure.ok && !coupureEnvoi ? 1 : 0.5 }}
+              disabled={!verdictCoupure.ok || coupureEnvoi}
+              onClick={() => void validerCoupure()}
+            >
+              {coupureEnvoi ? "Enregistrement…" : "Enregistrer l'horaire et affecter"}
+            </button>
+          </div>
         </ModaleDeplacable>
       )}
 

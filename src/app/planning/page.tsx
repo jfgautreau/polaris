@@ -55,6 +55,8 @@ import { pqDepuisLignes, tourneSurQuart, effectifSurQuart } from "@/lib/poste-qu
 import { validitesDepuisLignes, actifLe } from "@/lib/referentiel-validite";
 import { estAuTravailLe, deriverArriveeDepart } from "@/lib/personne-statut";
 import { enAvance } from "@/lib/en-avance";
+import { ecrireListe, lireListe } from "@/lib/planning-filtres";
+import { fondInterimPlanning } from "@/lib/planning-interim";
 
 type PosteRow = {
   id: string;
@@ -80,6 +82,7 @@ type Personne = {
   atelier_id: string | null;
   temps_partiel: boolean | null;
   tp_config: { off?: Record<string, string[]> } | null;
+  sexe: string | null;
 };
 type Placement = {
   personne_id: string;
@@ -98,7 +101,7 @@ type Motif = { id: string; code_court: string; libelle: string; couleur: string;
 export default async function PlanningPage({
   searchParams,
 }: {
-  searchParams: Promise<{ equipe?: string; semaine?: string; quart?: string; atelier?: string; search?: string; cond?: string; vue?: string; par?: string; interim?: string; pend?: string }>;
+  searchParams: Promise<{ equipe?: string; semaine?: string; quart?: string; atelier?: string; search?: string; cond?: string; vue?: string; par?: string; interim?: string; pend?: string; mgr?: string }>;
 }) {
   const { profile, perms } = await requireModule("planning", "read");
   // Droit "planning: write" (hors chef) : édition complète ; le chef garde son périmètre.
@@ -113,17 +116,32 @@ export default async function PlanningPage({
   //   • <id>    -> une equipe precise.
   // Auto est la valeur par defaut a l'ouverture (on regarde le quart d'apres, pas
   // toutes les equipes). Les autres filtres (atelier, recherche) restent orthogonaux.
-  const spEquipe = sp.equipe ?? "";
+  //   • <id>,<id>… -> plusieurs equipes (Ctrl+clic, 2026-12-10) : union.
+  // Les fonctions d'une equipe UNIQUE (quart deduit, « Suivre l'equipe », » d'un
+  // jour) ne s'appliquent qu'avec une seule equipe choisie.
+  const equipesSel = sp.equipe && sp.equipe !== "all" ? lireListe(sp.equipe) : [];
+  const spEquipe = sp.equipe === "all" ? "all" : ecrireListe(equipesSel);
   const equipeMode: "auto" | "all" | "id" =
     spEquipe === "" ? "auto" : spEquipe === "all" ? "all" : "id";
-  const equipeIdSel = equipeMode === "id" ? spEquipe : "";
-  const atelier = sp.atelier ?? "";
+  const equipesSelSet = new Set(equipesSel);
+  const equipeIdSel = equipesSel.length === 1 ? equipesSel[0] : "";
+  // Service : un ou plusieurs (Ctrl+clic, ?atelier=a,b) ; vide = tous. La grille,
+  // le besoin et le bilan portent sur l'UNION des services choisis.
+  const ateliersSel = lireListe(sp.atelier);
+  const atelierSet = new Set(ateliersSel);
+  const atelier = ecrireListe(ateliersSel);
   // Filtre Conducteurs (?cond=1) : personnes ayant AU MOINS UNE compétence
   // (niveau_actuel ≥ 1) sur AU MOINS UN poste `categorie = 'conducteur'` actif.
   // Même seuil que la pastille orange « sans compétence » de la Matrice. Combiné
   // aux autres filtres (intersection) ; la recherche par nom passe outre (comme
   // pour atelier/équipe).
   const filtreConducteurs = sp.cond === "1";
+  // Filtre Managers (?mgr=1, 2026-12-10) : personnes dont le POSTE FIXE est de
+  // catégorie `manager`, OU placées au moins un jour affiché des 3 semaines (tout
+  // quart) sur un poste `manager`. Avec Conducteurs : UNION des deux (« conducteurs
+  // et managers ») — ce sont deux catégories de personnes, pas deux critères à
+  // cumuler ; le reste des filtres (équipe, service…) reste en intersection.
+  const filtreManagers = sp.mgr === "1";
   // Filtres « personnes » (2026-12-03, cf. filtres-personnes.ts) : intérimaires
   // (contrat `avec_agence`) ; personnes portant une pendule (horaire modifié et / ou
   // commentaire) sur les jours affichés. Vue Par nom seulement, en intersection.
@@ -177,7 +195,7 @@ export default async function PlanningPage({
     // par deux requêtes de plus sur la même table.
     supabase
       .from("personne")
-      .select("id, nom, prenom, equipe_id, type_contrat, poste_fixe_id, atelier_id, temps_partiel, tp_config")
+      .select("id, nom, prenom, equipe_id, type_contrat, poste_fixe_id, atelier_id, temps_partiel, tp_config, sexe")
       .in("statut", ["ACTIF", "A_VENIR"])
       .order("nom")
       .returns<Personne[]>(),
@@ -325,7 +343,7 @@ export default async function PlanningPage({
     gs
       .map((g) => ({ ...g, postes: g.postes.filter((p) => tourneSurQuart(pq, p.id, q, p.effectif_requis)) }))
       .filter((g) => g.postes.length > 0);
-  const groupsAtelier = atelier ? groupsAll.filter((g) => g.atelierId === atelier) : groupsAll;
+  const groupsAtelier = atelierSet.size ? groupsAll.filter((g) => !!g.atelierId && atelierSet.has(g.atelierId)) : groupsAll;
   const groupsParQuart = new Map(quartsDistincts.map((q) => [q, postesDuQuart(groupsAtelier, q)]));
   const groupsDe = (q: string) => groupsParQuart.get(q) ?? [];
 
@@ -594,7 +612,7 @@ export default async function PlanningPage({
   // jours visibles) — comme l'Affichage TV (2026-12-03). Calculé plus bas, une fois
   // les placements lus (`initial`). Non bloquant : on reste placable partout.
   const persAtelier = new Map<string, string | null>();
-  if (atelier && allIds.length) for (const r of allActive) persAtelier.set(r.id, r.atelier_id); // lu en vague 1
+  if (atelierSet.size && allIds.length) for (const r of allActive) persAtelier.set(r.id, r.atelier_id); // lu en vague 1
 
   // Filtre Conducteurs : personnes ayant au moins une compétence (niveau_actuel ≥ 1)
   // sur au moins un poste `categorie = 'conducteur'` actif. Requête indépendante du
@@ -625,7 +643,7 @@ export default async function PlanningPage({
   // toujours retrouver quelqu'un.
   const passeEquipe = (pid: string, eqid: string | null): boolean => {
     if (equipeMode === "all") return true;
-    if (equipeMode === "id") return eqid === equipeIdSel;
+    if (equipeMode === "id") return !!eqid && equipesSelSet.has(eqid);
     // auto : equipe theorique du quart OU personne effectivement placee sur ce quart.
     return (!!eqid && equipesAuto.has(eqid)) || autoPlacedIds.has(pid);
   };
@@ -656,6 +674,13 @@ export default async function PlanningPage({
   // Coupure de 11 h non respectée (2026-12-08) : « personne:iso » -> valeur de la
   // case + texte, pour l'encadré orange et la ligne Alertes.
   const coupure: Record<string, { v: string; texte: string }> = {};
+  // Filtre Managers : catégorie de TOUS les postes du site (référentiel en cache,
+  // postes inactifs compris : un poste fixe peut l'être), poste fixe puis placements.
+  const categorieDuPoste = new Map<string, string>();
+  for (const l of lignesRef) for (const p of l.poste) categorieDuPoste.set(p.id, p.categorie ?? "");
+  const managerIds = new Set<string>();
+  if (filtreManagers)
+    for (const p of allActive) if (p.poste_fixe_id && categorieDuPoste.get(p.poste_fixe_id) === "manager") managerIds.add(p.id);
   if (allIds.length && visIsos.length) {
     // Lancées en vague 3 (placements, matrice, exceptions, horaires, TP réels).
     const [pl, mat, { data: exc }, { data: horStd }, { data: tpReal, error: tpRealErr }] = await pCases;
@@ -711,6 +736,8 @@ export default async function PlanningPage({
       }
     }
     for (const r of mat) matrice[`${r.personne_id}:${r.poste_id}`] = r.niveau_actuel;
+    // Filtre Managers : placés sur un poste `manager` un jour affiché (tout quart).
+    if (filtreManagers) for (const r of pl) if (r.poste_id && categorieDuPoste.get(r.poste_id) === "manager") managerIds.add(r.personne_id);
     for (const r of exc ?? [])
       exceptions[`${r.personne_id}:${r.jour}`] = { debut: r.debut ?? "", fin: r.fin ?? "", motif: r.motif ?? "" };
 
@@ -879,6 +906,8 @@ export default async function PlanningPage({
     label: `${p.nom} ${p.prenom}`,
     equipe_id: p.equipe_id,
     interim: agenceCodesSet.has(p.type_contrat),
+    // Intérimaire : jaune, ou gris pour une femme (Planning seulement).
+    fondNom: fondInterimPlanning(agenceCodesSet.has(p.type_contrat), p.sexe),
     color: p.equipe_id ? equipeColor[p.equipe_id] : undefined,
     editable: canEditPlanningFull || (p.equipe_id != null && chefEquipes.has(p.equipe_id)),
   }));
@@ -887,9 +916,11 @@ export default async function PlanningPage({
   const atelierDuPoste = new Map<string, string | null>();
   for (const g of groupsAll) for (const p of g.postes) atelierDuPoste.set(p.id, g.atelierId);
   const affectesAuService = new Set<string>();
-  if (atelier)
-    for (const [k, v] of Object.entries(initial))
-      if (atelierDuPoste.get(v) === atelier) affectesAuService.add(k.slice(0, k.indexOf(":")));
+  if (atelierSet.size)
+    for (const [k, v] of Object.entries(initial)) {
+      const a = atelierDuPoste.get(v);
+      if (a && atelierSet.has(a)) affectesAuService.add(k.slice(0, k.indexOf(":")));
+    }
   // Pendules : horaire modifié et / ou commentaire sur un jour affiché.
   const avecPendule = new Set<string>();
   if (filtrePendules)
@@ -899,8 +930,11 @@ export default async function PlanningPage({
     .filter(
       (p) =>
         passeEquipe(p.id, p.equipe_id) &&
-        (!atelier || persAtelier.get(p.id) === atelier || affectesAuService.has(p.id)) &&
-        (!filtreConducteurs || conducteurIds.has(p.id)) &&
+        (!atelierSet.size || atelierSet.has(persAtelier.get(p.id) ?? "") || affectesAuService.has(p.id)) &&
+        // Conducteurs / Managers : union des deux catégories cochées.
+        (!(filtreConducteurs || filtreManagers) ||
+          (filtreConducteurs && conducteurIds.has(p.id)) ||
+          (filtreManagers && managerIds.has(p.id))) &&
         (!filtreInterim || agenceCodesSet.has(p.type_contrat)) &&
         (!filtrePendules || avecPendule.has(p.id)),
     )
@@ -1025,6 +1059,7 @@ export default async function PlanningPage({
         court: p.prenom ? `${p.nom} ${p.prenom.charAt(0).toUpperCase()}.` : p.nom,
         equipe_id: p.equipe_id,
         interim: agenceCodesSet.has(p.type_contrat),
+        fondNom: fondInterimPlanning(agenceCodesSet.has(p.type_contrat), p.sexe),
         editable: canEditPlanningFull || (p.equipe_id != null && chefEquipes.has(p.equipe_id)),
       })),
       equipesQuart,
@@ -1055,6 +1090,7 @@ export default async function PlanningPage({
   if (searchParam) extra.search = searchParam;
   if (filtreConducteurs) extra.cond = "1";
   if (filtreInterim) extra.interim = "1";
+  if (filtreManagers) extra.mgr = "1";
   if (filtrePendules) extra.pend = "1";
   if (vuePoste) extra.par = "poste";
 
@@ -1196,6 +1232,15 @@ export default async function PlanningPage({
                 search={searchParam}
                 vue={vue}
               />
+              <FiltrePersonnesToggle
+                param="mgr"
+                actif={filtreManagers}
+                libelle="Filtre Managers"
+                titreActif="Filtre Managers actif — cliquer pour tout afficher"
+                titreInactif="N'afficher que les managers : poste fixe de catégorie manager, ou placés sur un poste manager un jour affiché (avec Conducteurs : les deux)"
+              >
+                Managers
+              </FiltrePersonnesToggle>
               <FiltrePersonnesToggle
                 param="interim"
                 actif={filtreInterim}

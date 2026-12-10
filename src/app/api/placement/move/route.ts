@@ -1,16 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerClient, getAdminClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
-import { canWritePlacementData } from "@/lib/permissions";
+import { canWritePlacementData, canWriteModule } from "@/lib/permissions";
 import { getQuartsC, getVisiteReglagesC } from "@/lib/refdata";
 import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
 import { quartOuDefaut } from "@/lib/quarts";
 import { alertesVisite } from "@/lib/visites-placement";
 import { enAvance } from "@/lib/en-avance";
-import { chargerCoupurePersonne, refusCoupure } from "@/lib/coupure-data";
+import { avecHoraire, chargerCoupurePersonne, refusCoupure, type ContexteCoupure } from "@/lib/coupure-data";
+import { lireHoraireAffectation, MSG_HORAIRE_INVALIDE, poserHoraire, restaurerHoraire } from "@/lib/coupure-horaire";
 
 // POST /api/placement/move
-//   { from:{personne_id, jour}, to:{personne_id, jour}, equipe_id, quart, forcer }
+//   { from:{personne_id, jour}, to:{personne_id, jour}, equipe_id, quart, forcer, horaire? }
+//   horaire = { debut, fin } (2026-12-10) : horaire spécifique de la case d'arrivée,
+//     saisi après un refus pour la coupure de 11 h (cf. /cell, coupure-horaire.ts).
 //
 // DÉPLACE une affectation d'une case vers une autre (entre jours et/ou entre
 // personnes) dans le Planning. Règles décidées avec l'utilisateur :
@@ -33,6 +36,7 @@ export async function POST(req: NextRequest) {
     equipe_id?: string | null;
     quart?: string | null;
     forcer?: boolean;
+    horaire?: unknown;
   } | null;
 
   const fromPid = body?.from?.personne_id;
@@ -81,6 +85,8 @@ export async function POST(req: NextRequest) {
   // vaut pour toute la journée, tous quarts). On garde le quart affiché (body.quart)
   // comme pour la saisie — le déplacement conserve la vue courante.
   const quart_code = poste_id ? (body?.quart ?? src.quart_code ?? null) : null;
+  const horaire = poste_id ? lireHoraireAffectation(body?.horaire) : undefined;
+  if (horaire === null) return NextResponse.json({ error: MSG_HORAIRE_INVALIDE }, { status: 400 });
 
   // Contrôles de la personne d'arrivée, regroupés (2026-10-15, cf. /cell) :
   // personne du site, hors effectif ce jour, cycle du poste, habilitations (un
@@ -122,13 +128,19 @@ export async function POST(req: NextRequest) {
     : null;
 
   // Coupure de 11 h : refus absolu. Même personne : le jour de départ sera vidé.
+  let ctxCoupure: ContexteCoupure | null = null;
   if (poste_id && pCoupure) {
+    ctxCoupure = await pCoupure;
     const refus = refusCoupure(
-      await pCoupure,
+      horaire ? avecHoraire(ctxCoupure, toPid, toJour, horaire) : ctxCoupure,
       { personne_id: toPid, jour: toJour, poste_id, quart_code, numero_rotation, motif_absence_id: null },
       { retires: fromPid === toPid ? [fromJour] : [] },
     );
-    if (refus) return NextResponse.json({ error: refus.message, coupure: refus.defauts }, { status: 422 });
+    if (refus)
+      return NextResponse.json(
+        { error: refus.message, coupure: refus.defauts, periode: refus.periode, voisins: refus.voisins },
+        { status: 422 },
+      );
   }
 
   const forcer = body?.forcer === true;
@@ -137,6 +149,17 @@ export async function POST(req: NextRequest) {
       { error: manquantes.length ? "Habilitation manquante" : "À vérifier avec les RH", manquantes, alertesRh },
       { status: 428 },
     );
+  }
+
+  // 0. Horaire saisi avec le déplacement (pendule rouverte après un refus de
+  // coupure) : posé d'abord, rendu tel qu'avant si l'insertion échoue.
+  const supaExc = horaire
+    ? (await canWriteModule(profile.role, "planning")) ? getAdminClient() : await getServerClient()
+    : null;
+  const horaireAvant = ctxCoupure?.maps.excMap.get(`${toPid}:${toJour}`);
+  if (horaire && supaExc) {
+    const errH = await poserHoraire(supaExc, { siteId: profile.siteId, personneId: toPid, jour: toJour, horaire, authId: profile.authId });
+    if (errH) return NextResponse.json({ error: errH }, { status: 403 });
   }
 
   // 1. Insertion de la cible.
@@ -159,7 +182,10 @@ export async function POST(req: NextRequest) {
     },
     { onConflict: "personne_id,jour" },
   );
-  if (insErr) return NextResponse.json({ error: insErr.message }, { status: 403 });
+  if (insErr) {
+    if (horaire && supaExc) await restaurerHoraire(supaExc, { siteId: profile.siteId, personneId: toPid, jour: toJour, avant: horaireAvant });
+    return NextResponse.json({ error: insErr.message }, { status: 403 });
+  }
 
   // 2. Suppression de la source (cible posée avec succès).
   const { error: delErr } = await supabase

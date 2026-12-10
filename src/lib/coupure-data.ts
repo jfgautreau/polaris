@@ -14,7 +14,7 @@ import { getHorairesPlaceC, getHorairesPosteC } from "@/lib/refdata";
 import { chargerNuitsAvant } from "@/lib/nuit-avant-data";
 import { resoudreHoraire, type HM, type HorairePlace, type MapsHoraire, type TpCfg } from "@/lib/horaires";
 import type { QuartRef } from "@/lib/quarts";
-import { decalerIso, defautsDuJour, messageRefusCoupure, periode, type DefautCoupure, type Periode } from "@/lib/coupure";
+import { decalerIso, defautsDuJour, messageRefusCoupure, periode, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 export type LigneCoupure = {
   personne_id: string;
@@ -174,13 +174,35 @@ export function refusCoupure(
   ctx: ContexteCoupure,
   ligne: LigneCoupure,
   o: { retires?: string[]; lot?: string[] } = {},
-): { message: string; defauts: DefautCoupure[] } | null {
+): { message: string; defauts: DefautCoupure[]; periode: Periode | null; voisins: VoisinsCoupure } | null {
   const retires = new Set(o.retires ?? []);
   const lot = new Set((o.lot ?? []).filter((iso) => iso !== ligne.jour));
-  const defauts = defautsAffectation(ctx, ligne, (iso) =>
-    retires.has(iso) ? null : lot.has(iso) ? { ...ligne, jour: iso, numero_rotation: null } : undefined,
-  );
-  return defauts.length ? { message: messageRefusCoupure(ligne.jour, defauts), defauts } : null;
+  const hypothese = (iso: string) =>
+    retires.has(iso) ? null : lot.has(iso) ? { ...ligne, jour: iso, numero_rotation: null } : undefined;
+  const defauts = defautsAffectation(ctx, ligne, hypothese);
+  if (!defauts.length) return null;
+  // Détail pour l'écran (Planning) : période qui aurait été appliquée et périodes
+  // voisines, pour nommer les heures et contrôler un nouvel horaire à la frappe.
+  const voisin = (iso: string) => {
+    const h = hypothese(iso);
+    return periodeDeLigne(ctx, h === undefined ? ctx.lignes.get(cle(ligne.personne_id, iso)) : h);
+  };
+  return {
+    message: messageRefusCoupure(ligne.jour, defauts),
+    defauts,
+    periode: periodeDeLigne(ctx, ligne),
+    voisins: { veille: voisin(decalerIso(ligne.jour, -1)), lendemain: voisin(decalerIso(ligne.jour, 1)) },
+  };
+}
+
+/**
+ * Contexte où la personne porte, ce jour-là, l'horaire spécifique `horaire`
+ * (pendule saisie avec l'affectation, Planning) : on juge l'affectation sur lui.
+ */
+export function avecHoraire(ctx: ContexteCoupure, personneId: string, jour: string, horaire: HM): ContexteCoupure {
+  const excMap = new Map(ctx.maps.excMap);
+  excMap.set(cle(personneId, jour), horaire);
+  return { ...ctx, maps: { ...ctx.maps, excMap } };
 }
 
 /**

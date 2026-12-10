@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import ModaleDeplacable from "@/components/ModaleDeplacable";
 import { habValable } from "@/lib/habilitations";
 import { INTERIM_BG } from "@/lib/interim";
+import { phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 import { libellePlace } from "@/lib/numeros-rotation";
 import {
   attribuerRangees,
@@ -39,11 +40,15 @@ type PostePP = {
   titulaires: string[];
 };
 type LignePP = { ligneId: string; ligneNom: string; atelierId: string; atelierNom: string; postes: PostePP[] };
-type PersonnePP = { id: string; label: string; court: string; equipe_id: string | null; interim: boolean; editable: boolean };
+// `fondNom` : fond du nom d'un intérimaire (jaune, gris pour une femme — src/lib/planning-interim.ts).
+type PersonnePP = { id: string; label: string; court: string; equipe_id: string | null; interim: boolean; editable: boolean; fondNom?: string };
 
 // ─── Réseau (niveau module : le React Compiler ne traite pas try/catch) ───────
 type Refus = { manquantes: string[]; alertes: string[] };
-type Resultat = { ok: true } | { ok: false; statut: number; message: string; refus: Refus | null };
+// `coupure` : détail d'un refus pour la coupure de 11 h (période refusée, veille,
+// lendemain) — le toast le dit en clair, au nom de la personne.
+type DetailCoupure = { defauts: DefautCoupure[]; periode: Periode | null; voisins: VoisinsCoupure };
+type Resultat = { ok: true } | { ok: false; statut: number; message: string; refus: Refus | null; coupure?: DetailCoupure };
 async function envoyer(body: Record<string, unknown>): Promise<Resultat> {
   try {
     const res = await fetch("/api/placement/cell", {
@@ -52,16 +57,28 @@ async function envoyer(body: Record<string, unknown>): Promise<Resultat> {
       body: JSON.stringify(body),
     });
     if (res.ok) return { ok: true };
-    const j = (await res.json().catch(() => ({}))) as { error?: string; manquantes?: string[]; alertesRh?: string[] };
+    const j = (await res.json().catch(() => ({}))) as { error?: string; manquantes?: string[]; alertesRh?: string[]; coupure?: unknown; periode?: unknown; voisins?: unknown };
     const refus =
       res.status === 428
         ? { manquantes: Array.isArray(j.manquantes) ? j.manquantes : [], alertes: Array.isArray(j.alertesRh) ? j.alertesRh : [] }
         : null;
     const message = typeof j.error === "string" && j.error ? j.error : "Enregistrement refusé.";
-    return { ok: false, statut: res.status, message, refus };
+    const coupure: DetailCoupure | undefined =
+      Array.isArray(j.coupure) && j.voisins && typeof j.voisins === "object"
+        ? { defauts: j.coupure as DefautCoupure[], periode: (j.periode as Periode | null) ?? null, voisins: j.voisins as VoisinsCoupure }
+        : undefined;
+    return { ok: false, statut: res.status, message, refus, coupure };
   } catch {
     return { ok: false, statut: 0, message: "Connexion impossible : rien n'a été enregistré.", refus: null };
   }
+}
+
+// Message d'un refus : phrase nominative pour la coupure de 11 h, sinon celui du serveur.
+function texteRefus(r: { message: string; coupure?: DetailCoupure }, nom: string): string {
+  const c = r.coupure;
+  if (!c || !c.periode || !c.defauts.length) return r.message;
+  const p = c.periode;
+  return `Coupure de 11 h : ${c.defauts.map((d) => phraseCoupure(nom, p, d, c.voisins)).join(" · ")}. Affectation refusée — changez l'horaire (pendule, vue Par nom) ou l'affectation voisine.`;
 }
 
 const isPoste = (v: string | undefined) => !!v && v !== "X" && v !== "TP" && !v.startsWith("m:");
@@ -348,7 +365,7 @@ export default function PlanningParPoste({
             void placer(op, true);
           },
         });
-      } else setToast(r.message);
+      } else setToast(texteRefus(r, persById.get(op.pid)?.label ?? court(op.pid)));
       return;
     }
     appliquerPlace(op.pid, op.posteId, iso, op.numero);
@@ -579,7 +596,7 @@ export default function PlanningParPoste({
         tabIndex={0}
         className={classes}
         title={titre}
-        style={pers?.interim && !po.attente ? { background: INTERIM_BG, color: "#1c1f23" } : undefined}
+        style={pers?.interim && !po.attente ? { background: pers.fondNom ?? INTERIM_BG, color: "#1c1f23" } : undefined}
         onClick={(e) => clicBarre(e, po.id, ri, seg)}
         onKeyDown={(e) => {
           if (e.key === "Enter") setMenu({ posteId: po.id, ri, d: seg.d, pid, x: 200, y: 200 });
