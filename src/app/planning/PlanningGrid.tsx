@@ -10,6 +10,7 @@ import { FillIcon } from "@/components/icons";
 import { confirmerPrefill, chargerSemaine } from "@/lib/prefill-semaine";
 import { texteSurCouleur } from "./QuartBandeau";
 import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type CaseCible } from "@/lib/planning-recopie";
+import { postesProposes, type OptionPosteFormation } from "@/lib/formation-poste";
 import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
@@ -98,7 +99,8 @@ async function envoyerDeplacement(body: Record<string, unknown>): Promise<Result
   }
 }
 // `texte` : couleur du texte sur le fond du motif (calculée par la page, cf. couleur-texte.ts).
-type Motif = { id: string; code: string; couleur: string; texte?: string; libelle?: string };
+// `formationPoste` : motif « Formation sur poste » (0100) — la pendule propose un poste.
+type Motif = { id: string; code: string; couleur: string; texte?: string; libelle?: string; formationPoste?: boolean };
 // `fondNom` : fond du nom d'un intérimaire au Planning (jaune, gris pour une
 // femme — src/lib/planning-interim.ts) ; absent = jaune commun.
 type Personne = { id: string; label: string; equipe_id: string | null; editable: boolean; color?: string; interim?: boolean; fondNom?: string };
@@ -116,7 +118,9 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 //     qu'à SA ligne (`selIso`, `overIso`, `excAtIso`, `draft`), `null` ailleurs ;
 //   - les données de référence (matrice, habilitations, TP…) sont regroupées dans
 //     `ctx`, et les gestionnaires dans `actions` : deux objets d'identité stable.
-type Brouillon = { debut: string; fin: string; motif: string };
+// `poste` : poste de la formation (0100), "" = aucun ; seulement pour un motif « Formation sur poste ».
+type Brouillon = { debut: string; fin: string; motif: string; poste: string };
+type Exception = { debut: string; fin: string; motif: string; poste?: string };
 type ContexteGrille = {
   matrice: Record<string, number>;
   niveauMin: Record<string, number>;
@@ -138,6 +142,11 @@ type ContexteGrille = {
   /** Coupure de 11 h non respectée (calcul serveur) : « pid:iso » -> valeur de la case au chargement + texte. */
   coupure: Record<string, { v: string; texte: string }>;
   formationMotifId: string | null;
+  /** « m:<motif> » -> motif coché « Formation sur poste » (0100). */
+  motifFP: Record<string, boolean>;
+  /** Postes proposés par la pendule d'une formation sur poste, et leur index. */
+  postesFormation: OptionPosteFormation[];
+  posteFormation: Record<string, OptionPosteFormation>;
   posteLabel: Record<string, string>;
   posteLabelAll: Record<string, string>;
   posteTitreAll: Record<string, string>;
@@ -177,7 +186,8 @@ const sep = (d: Jour): React.CSSProperties => (d.firstOfWeek ? { borderLeft: "3p
 // Partie « jour » d'une clé « pid:iso » si elle concerne cette personne, sinon null.
 const isoDeLaLigne = (k: string | null, pid: string) => (k && k.startsWith(`${pid}:`) ? k.slice(pid.length + 1) : null);
 // Motif "Formation" : la pendule reste active pour saisir horaires / sujet (commentaire).
-const estFormation = (ctx: ContexteGrille, v: string) => !!ctx.formationMotifId && v === `m:${ctx.formationMotifId}`;
+// Motif « Formation sur poste » (0100) : la pendule propose en plus un poste.
+const estFormation = (ctx: ContexteGrille, v: string) => (!!ctx.formationMotifId && v === `m:${ctx.formationMotifId}`) || !!ctx.motifFP[v];
 const horsComp = (ctx: ContexteGrille, pid: string, v: string) =>
   isPoste(v) && (ctx.matrice[`${pid}:${v}`] ?? 0) < (ctx.niveauMin[v] ?? 0);
 // Habilitations exigées par le poste occupé que la personne n'a pas (ou plus).
@@ -207,7 +217,7 @@ const valueTitre = (ctx: ContexteGrille, v: string) =>
   : v === "TP" ? "Temps partiel"
   : v.startsWith("m:") ? (ctx.motifs.find((mo) => `m:${mo.id}` === v)?.libelle ?? "")
   : (ctx.posteTitreAll[v] ?? "");
-const BROUILLON_VIDE: Brouillon = { debut: "", fin: "", motif: "" };
+const BROUILLON_VIDE: Brouillon = { debut: "", fin: "", motif: "", poste: "" };
 // Horaire saisi dans la pendule rouverte après un refus de coupure.
 type HoraireSaisi = { debut: string; fin: string };
 // Refus de coupure en attente : case visée (saisie) ou déplacement (glisser-déposer).
@@ -264,7 +274,7 @@ const LignePlanning = memo(function LignePlanning({
   excAtIso: string | null;
   draft: Brouillon | null;
   highlight: { iso: string; type: "hc" | "over" | "coupure" } | null;
-  exc: Record<string, { debut: string; fin: string; motif: string }>;
+  exc: Record<string, Exception>;
   todayIso: string;
   ctx: ContexteGrille;
   actions: ActionsPlanning;
@@ -349,10 +359,13 @@ const LignePlanning = memo(function LignePlanning({
         // pendule — pour qu'ils s'affichent au survol de la cellule entière.
         const exCell = exc[excKey(pers.id, d.iso)];
         const stdCell = isPoste(v) ? horaireDuPoste(ctx, d.quart, v, d.iso, pers.id) : undefined;
+        // Formation sur poste (0100) : poste choisi dans la pendule, si le motif du jour l'est encore.
+        const posteForm = exCell && exCell.poste && ctx.motifFP[v] ? ctx.posteFormation[exCell.poste] : undefined;
         const excInfo = exCell
           ? [
               exCell.debut || exCell.fin ? `Horaire : ${excLabel(exCell, stdCell)}` : "",
               exCell.motif ? `Commentaire : ${exCell.motif}` : "",
+              posteForm ? `Formation sur poste : ${posteForm.libelle} (${posteForm.groupe})` : "",
             ].filter(Boolean)
           : [];
         // Surlignage : cette case correspond-elle au type d'anomalie selectionne ce jour-la ?
@@ -479,6 +492,15 @@ const LignePlanning = memo(function LignePlanning({
                 &raquo;
               </button>
             )}
+            {posteForm && (
+              // Poste de la formation, en petit sous le code (hauteur de rangée inchangée).
+              <span
+                aria-hidden="true"
+                style={{ position: "absolute", left: 2, right: 14, bottom: 1, fontSize: 8, lineHeight: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "left", pointerEvents: "none", opacity: 0.85 }}
+              >
+                → {posteForm.court}
+              </span>
+            )}
             {restricted && (
               <span
                 title="Restriction médicale/physique sur ce poste"
@@ -507,7 +529,10 @@ const LignePlanning = memo(function LignePlanning({
                 : stdTxt
                   ? `Horaire par défaut : ${stdTxt} · Définir un horaire spécifique`
                   : "Définir un horaire spécifique";
-              const brouillonVide = !brouillon.debut && !brouillon.fin && !brouillon.motif;
+              const brouillonVide = !brouillon.debut && !brouillon.fin && !brouillon.motif && !brouillon.poste;
+              // Formation sur poste (0100) : liste des postes ouverts ce jour, seulement pendule ouverte.
+              const avecPoste = !!ctx.motifFP[v];
+              const groupesPostes = avecPoste && excAtIso === d.iso ? postesProposes(ctx.postesFormation, d.iso, brouillon.poste) : [];
               return (
                 <>
                   {canEditExc ? (
@@ -576,6 +601,25 @@ const LignePlanning = memo(function LignePlanning({
                         onChange={(ev) => actions.majBrouillon({ motif: ev.target.value })}
                         style={{ width: "100%", fontSize: 12, padding: "2px 3px", marginBottom: 6 }}
                       />
+                      {avecPoste && (
+                        <label style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: "var(--muted)", marginBottom: 6 }}>
+                          Poste de la formation
+                          <select
+                            value={brouillon.poste}
+                            onChange={(ev) => actions.majBrouillon({ poste: ev.target.value })}
+                            style={{ width: "100%", fontSize: 12, padding: "2px 3px", margin: 0 }}
+                          >
+                            <option value="">— aucun —</option>
+                            {groupesPostes.map((g) => (
+                              <optgroup key={g.groupe} label={g.groupe}>
+                                {g.postes.map((p) => (
+                                  <option key={p.id} value={p.id}>{p.libelle}</option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <div style={{ display: "flex", gap: 4, justifyContent: "flex-end" }}>
                         <button type="button" className="btn-sm" style={{ padding: "2px 8px" }} onClick={() => actions.enregistrerHoraire(pers.id, d.iso)}>OK</button>
                         {e && (
@@ -628,6 +672,7 @@ export default function PlanningGrid({
   horaireCase = {},
   coupure = {},
   formationMotifId = null,
+  postesFormation = [],
   weekNav = null,
   initialSearch,
   actions = null,
@@ -676,13 +721,15 @@ export default function PlanningGrid({
   quartLabel?: Record<string, string>;
   posteLabelAll?: Record<string, string>;
   posteTitreAll?: Record<string, string>; // poste -> « nom complet — ligne » (info-bulle des cases)
-  exceptions?: Record<string, { debut: string; fin: string; motif: string }>;
+  exceptions?: Record<string, Exception>;
   horaireStd?: Record<string, { debut: string; fin: string }>; // `${quart}:${poste}:${dow}` -> horaire par defaut
   horaireApresNuit?: Record<string, { debut: string; fin: string }>; // `${quart}:${poste}:${iso}` -> après une nuit (0087)
   horaireCase?: Record<string, { debut: string; fin: string }>; // `${personne}:${iso}` -> horaire de la place occupée (0088)
   // Coupure de 11 h non respectée (2026-12-08, src/lib/coupure.ts) : `${personne}:${iso}` -> valeur de la case + texte.
   coupure?: Record<string, { v: string; texte: string }>;
   formationMotifId?: string | null; // motif "Formation" -> pendule active (horaires + sujet)
+  // Formation sur poste (0100) : postes proposés par la pendule (tout le site).
+  postesFormation?: OptionPosteFormation[];
   weekNav?: React.ReactNode;
   /** Recherche initiale (portee par l'URL, pour survivre a la navigation). */
   initialSearch?: string;
@@ -850,10 +897,10 @@ export default function PlanningGrid({
   const peutCopierJour = membresEquipe.some((p) => p.editable);
   const [exc, setExc] = useState(exceptions);
   const [excAt, setExcAt] = useState<string | null>(null); // cle "pid:iso"
-  const [draft, setDraft] = useState<{ debut: string; fin: string; motif: string }>({ debut: "", fin: "", motif: "" });
+  const [draft, setDraft] = useState<Brouillon>(BROUILLON_VIDE);
   function openExc(pid: string, iso: string) {
-    const e = exc[excKey(pid, iso)] ?? { debut: "", fin: "", motif: "" };
-    setDraft({ debut: e.debut, fin: e.fin, motif: e.motif });
+    const e: Exception = exc[excKey(pid, iso)] ?? { debut: "", fin: "", motif: "" };
+    setDraft({ debut: e.debut, fin: e.fin, motif: e.motif, poste: e.poste ?? "" });
     setExcAt(excKey(pid, iso));
   }
   // Bandeau de compte rendu (recopie, refus expliqués). Déclaré avant ses
@@ -875,13 +922,16 @@ export default function PlanningGrid({
     const res = await fetch("/api/horaire-exception", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "save", personne_id: pid, jour: iso, ...draft }),
+      body: JSON.stringify({ op: "save", personne_id: pid, jour: iso, debut: draft.debut, fin: draft.fin, motif: draft.motif, poste_id: draft.poste }),
     });
     if (res.ok) {
+      // Poste retenu par le serveur (vide si le motif du jour n'est pas « Formation sur poste »).
+      const j = (await res.json().catch(() => null)) as { poste_id?: string | null } | null;
+      const poste = j?.poste_id ?? "";
       setExc((s) => {
         const n = { ...s };
-        if (!draft.debut && !draft.fin && !draft.motif) delete n[k];
-        else n[k] = { ...draft };
+        if (!draft.debut && !draft.fin && !draft.motif && !poste) delete n[k];
+        else n[k] = { debut: draft.debut, fin: draft.fin, motif: draft.motif, poste };
         return n;
       });
       setExcAt(null);
@@ -904,7 +954,18 @@ export default function PlanningGrid({
   }
 
   // Motif "Formation" : la pendule reste active pour saisir horaires / sujet (commentaire).
-  const isFormation = (v: string) => !!formationMotifId && v === `m:${formationMotifId}`;
+  // … et les motifs « Formation sur poste » (0100), dont la pendule propose un poste.
+  const motifFP = useMemo(() => {
+    const m: Record<string, boolean> = {};
+    for (const x of motifs) if (x.formationPoste) m[`m:${x.id}`] = true;
+    return m;
+  }, [motifs]);
+  const posteFormation = useMemo(() => {
+    const m: Record<string, OptionPosteFormation> = {};
+    for (const p of postesFormation) m[p.id] = p;
+    return m;
+  }, [postesFormation]);
+  const isFormation = (v: string) => (!!formationMotifId && v === `m:${formationMotifId}`) || !!motifFP[v];
   const motifColor = useMemo(() => {
     const m: Record<string, string> = {};
     for (const x of motifs) m[`m:${x.id}`] = x.couleur;
@@ -1110,7 +1171,7 @@ export default function PlanningGrid({
   // (commentaire déjà saisi conservé, comme côté serveur).
   function retenirHoraire(pid: string, iso: string, horaire: HoraireSaisi) {
     const k = excKey(pid, iso);
-    setExc((s) => ({ ...s, [k]: { debut: horaire.debut, fin: horaire.fin, motif: s[k]?.motif ?? "" } }));
+    setExc((s) => ({ ...s, [k]: { ...s[k], debut: horaire.debut, fin: horaire.fin, motif: s[k]?.motif ?? "" } }));
   }
 
   // Pré-remplissage des postes fixes d'UNE semaine (bouton dans l'entête, à la
@@ -1366,7 +1427,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
   // jamais touchées. Un horaire spécifique déjà saisi est remplacé, après confirmation.
   async function recopierExc(pid: string, iso: string) {
     const dayIndex = days.findIndex((d) => d.iso === iso);
-    if (dayIndex < 0 || (!draft.debut && !draft.fin && !draft.motif)) return;
+    if (dayIndex < 0 || (!draft.debut && !draft.fin && !draft.motif && !draft.poste)) return;
     const formation = isFormation(vals[key(pid, iso)] ?? "");
     const cibles = joursCibles(dayIndex).filter((t) => {
       const k = key(pid, t.iso);
@@ -1380,9 +1441,10 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     }
     const remplaces = cibles.filter((t) => {
       const e = exc[excKey(pid, t.iso)];
-      return e && (e.debut !== draft.debut || e.fin !== draft.fin || e.motif !== draft.motif);
+      return e && (e.debut !== draft.debut || e.fin !== draft.fin || e.motif !== draft.motif || (e.poste ?? "") !== draft.poste);
     }).length;
-    const txt = [draft.debut || draft.fin ? `${draft.debut || "?"}-${draft.fin || "?"}` : "", draft.motif ? `« ${draft.motif} »` : ""].filter(Boolean).join(" ");
+    const posteTxt = draft.poste && posteFormation[draft.poste] ? `→ ${posteFormation[draft.poste].libelle}` : "";
+    const txt = [draft.debut || draft.fin ? `${draft.debut || "?"}-${draft.fin || "?"}` : "", draft.motif ? `« ${draft.motif} »` : "", posteTxt].filter(Boolean).join(" ");
     if (
       !window.confirm(
         `Appliquer ${txt} à ${cibles.length} autre(s) jour(s) (${cibles[0].nom} ${cibles[0].num}${cibles.length > 1 ? ` → ${cibles[cibles.length - 1].nom} ${cibles[cibles.length - 1].num}` : ""}) ?` +
@@ -1395,7 +1457,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     const res = await fetch("/api/horaire-exception", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "save-many", personne_id: pid, jour: iso, jours, ...draft }),
+      body: JSON.stringify({ op: "save-many", personne_id: pid, jour: iso, jours, debut: draft.debut, fin: draft.fin, motif: draft.motif, poste_id: draft.poste }),
     });
     if (!res.ok) {
       const j = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1403,9 +1465,11 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       annoncer(`Recopie de l'horaire refusée : ${j?.error ?? `erreur ${res.status}`}`, 9000);
       return;
     }
+    // Poste par jour retenu par le serveur (vide là où le motif n'est pas « Formation sur poste »).
+    const reponse = (await res.json().catch(() => null)) as { postes?: Record<string, string | null> } | null;
     setExc((s) => {
       const n = { ...s };
-      for (const j of jours) n[excKey(pid, j)] = { ...draft };
+      for (const j of jours) n[excKey(pid, j)] = { debut: draft.debut, fin: draft.fin, motif: draft.motif, poste: reponse?.postes?.[j] ?? "" };
       return n;
     });
     setExcAt(null);
@@ -1485,11 +1549,11 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     () => ({
       matrice, niveauMin, effectif, habPoste, habComp, habPers, motifColor, motifTexte, motifs,
       tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase, coupure,
-      formationMotifId, posteLabel, posteLabelAll, posteTitreAll,
+      formationMotifId, motifFP, postesFormation, posteFormation, posteLabel, posteLabelAll, posteTitreAll,
     }),
     [matrice, niveauMin, effectif, habPoste, habComp, habPers, motifColor, motifTexte, motifs,
      tpBlocked, horsEffectif, otherByCell, otherPosteByCell, quartLabel, horaireStd, horaireApresNuit, horaireCase, coupure,
-     formationMotifId, posteLabel, posteLabelAll, posteTitreAll],
+     formationMotifId, motifFP, postesFormation, posteFormation, posteLabel, posteLabelAll, posteTitreAll],
   );
 
   // Gestionnaires passés aux lignes (`actionsLigne` — `actions` est déjà la prop

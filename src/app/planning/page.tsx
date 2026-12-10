@@ -57,6 +57,7 @@ import { estAuTravailLe, deriverArriveeDepart } from "@/lib/personne-statut";
 import { enAvance } from "@/lib/en-avance";
 import { ecrireListe, lireListe } from "@/lib/planning-filtres";
 import { fondInterimPlanning } from "@/lib/planning-interim";
+import { optionsPostesFormation } from "@/lib/formation-poste";
 
 type PosteRow = {
   id: string;
@@ -96,7 +97,8 @@ type Placement = {
 type MatRow = { personne_id: string; poste_id: string; niveau_actuel: number };
 type PcrRow = { poste_id: string; competence_id: string; competence: { nom: string; duree_validite_mois: number | null } | null };
 type PcDetRow = { personne_id: string; competence_id: string; date_obtention: string | null; date_expiration: string | null };
-type Motif = { id: string; code_court: string; libelle: string; couleur: string; couleur_texte?: string | null };
+type Motif = { id: string; code_court: string; libelle: string; couleur: string; couleur_texte?: string | null; formation_poste?: boolean };
+type ExcRow = { personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null; poste_id: string | null };
 
 export default async function PlanningPage({
   searchParams,
@@ -334,6 +336,13 @@ export default async function PlanningPage({
       posteNomAll[p.id] = p.nom;
       posteTitreAll[p.id] = `${p.nom} — ${g.ligneNom}`;
     }
+  // Formation sur poste (0100) : postes proposés par la pendule d'une case dont le
+  // motif est coché « Formation sur poste » — tout le site, services actifs, hors
+  // zone d'attente, avec leurs dates (filtrées jour par jour dans la pendule).
+  // Rien n'est envoyé si aucun motif n'est coché.
+  const postesFormation = motifs.some((m) => m.formation_poste)
+    ? optionsPostesFormation(lignesRef, ateliersRef.filter((a) => a.actif), ligneVal, posteVal)
+    : [];
 
   // Filtre poste x quart : un poste qui ne tourne pas sur le quart affiché (« – »)
   // n'apparaît pas. Un poste « tourne à 0 » reste visible (besoin 0). Effectif par
@@ -552,15 +561,20 @@ export default async function PlanningPage({
               .returns<MatRow[]>()
           ).then((rows) => rows.filter((r) => effectifSet.has(r.personne_id)))
         : Promise.resolve([] as MatRow[]),
+      // Pendules des jours affichés (3 semaines, tout le site) : fetchAll, le volume
+      // peut dépasser 1000 lignes. Poste de formation (0100) compris.
       avecCases
-        ? supabase
-            .from("horaire_exception")
-            .select("personne_id, jour, debut, fin, motif")
-            .in("jour", visIsos)
-            .eq("site_id", siteId)
-            .returns<{ personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null }[]>()
-            .then((r) => ({ ...r, data: (r.data ?? []).filter((x) => effectifSet.has(x.personne_id)) }))
-        : Promise.resolve({ data: [] as { personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null }[], error: null }),
+        ? fetchAll<ExcRow>(() =>
+            supabase
+              .from("horaire_exception")
+              .select("personne_id, jour, debut, fin, motif, poste_id")
+              .in("jour", visIsos)
+              .eq("site_id", siteId)
+              .order("personne_id")
+              .order("jour")
+              .returns<ExcRow[]>()
+          ).then((rows) => ({ data: rows.filter((x) => effectifSet.has(x.personne_id)), error: null }))
+        : Promise.resolve({ data: [] as ExcRow[], error: null }),
       // Horaires standard : référentiel EN CACHE (REFERENTIEL_TAG), filtré sur les quarts affichés.
       avecCases
         ? getHorairesPosteC().then((rows) => ({ data: rows.filter((h) => quartsDistincts.includes(h.quart_code)) as HorStdRow[], error: null }))
@@ -660,7 +674,7 @@ export default async function PlanningPage({
   const otherByCell: Record<string, string> = {}; // place sur un autre quart -> code du quart
   const otherPosteByCell: Record<string, string> = {}; // ... et nom complet du poste occupe
   const matrice: Record<string, number> = {};
-  const exceptions: Record<string, { debut: string; fin: string; motif: string }> = {};
+  const exceptions: Record<string, { debut: string; fin: string; motif: string; poste: string }> = {};
   // Horaire standard par quart, poste et jour de semaine (0=lundi..6=dimanche), clé
   // « quart:poste:jour » : sert a afficher l'horaire par defaut dans l'infobulle de
   // la pendule.
@@ -739,7 +753,7 @@ export default async function PlanningPage({
     // Filtre Managers : placés sur un poste `manager` un jour affiché (tout quart).
     if (filtreManagers) for (const r of pl) if (r.poste_id && categorieDuPoste.get(r.poste_id) === "manager") managerIds.add(r.personne_id);
     for (const r of exc ?? [])
-      exceptions[`${r.personne_id}:${r.jour}`] = { debut: r.debut ?? "", fin: r.fin ?? "", motif: r.motif ?? "" };
+      exceptions[`${r.personne_id}:${r.jour}`] = { debut: r.debut ?? "", fin: r.fin ?? "", motif: r.motif ?? "", poste: r.poste_id ?? "" };
 
     // Coupure de 11 h : placements et pendules déjà lus pour les jours visibles ;
     // seuls les jours voisins non affichés (week-end, veille, lendemain) sont relus.
@@ -1191,7 +1205,8 @@ export default async function PlanningPage({
           allGroups={allGridGroups}
           openByIso={openByIso}
           openAllByIso={openAllByIso}
-          motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, couleur: m.couleur, texte: texteSur(m.couleur, m.couleur_texte), libelle: m.libelle }))}
+          motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, couleur: m.couleur, texte: texteSur(m.couleur, m.couleur_texte), libelle: m.libelle, formationPoste: m.formation_poste === true }))}
+          postesFormation={postesFormation}
           formationMotifId={motifs.find((m) => m.libelle.toLowerCase().includes("formation"))?.id ?? null}
           besoin={besoin}
           initial={initial}

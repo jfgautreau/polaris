@@ -2,13 +2,15 @@ import { getAdminClient } from "@/lib/supabase-server";
 import { getCurrentSite } from "@/lib/current-site";
 import { requireModule } from "@/lib/permissions";
 import { fetchAll } from "@/lib/fetch-all";
-import { getQuartsC, getLignesPostesC, getPosteQuartC, getValiditesC, getTypesAgenceC } from "@/lib/refdata";
-import { pqDepuisLignes, tourneSurQuart, effectifSurQuart } from "@/lib/poste-quart";
+import { getQuartsC, getLignesPostesC, getPosteQuartC, getValiditesC, getTypesAgenceC, getMotifsC, getEquipesC, getRotationRefsC } from "@/lib/refdata";
+import { pqDepuisLignes, tourneSurQuart, effectifSurQuart, quartsDuPoste } from "@/lib/poste-quart";
+import { rotationForWeek } from "@/lib/rotation";
+import { formationsSurPoste, quartDeLEquipe, formationSurQuart } from "@/lib/formation-poste";
 import { actifLe, validitesDepuisLignes } from "@/lib/referentiel-validite";
 import { quartOuDefaut } from "@/lib/quarts";
 import { parseNumeros, libellePlace } from "@/lib/numeros-rotation";
 import { attribuerRangees, type Occupant, type Rangee } from "@/lib/planning-par-poste";
-import { parseJour, mondayOf, isoWeekNumber } from "@/lib/week";
+import { parseJour, mondayOf, isoWeekNumber, isoDate } from "@/lib/week";
 import { semaineDe, joursAffiches, aujourdhuiDans } from "@/lib/affichage-semaine";
 import { INTERIM_BG } from "@/lib/interim";
 import { filtresRetour } from "@/lib/retour-planning";
@@ -35,7 +37,9 @@ type PlacementRow = {
   personne: { nom: string; prenom: string; type_contrat: string } | null;
 };
 
-type PosteImprime = { id: string; nom: string; attente: boolean; effectif: number; rangees: Rangee[] };
+// `formations` (0100) : personnes en formation sur ce poste, une rangée chacune,
+// jours où elles y sont ; hors places tenues / besoin.
+type PosteImprime = { id: string; nom: string; attente: boolean; effectif: number; rangees: Rangee[]; formations: { pid: string; jours: boolean[] }[] };
 type LigneImprimee = { id: string; nom: string; postes: PosteImprime[] };
 type Feuille = {
   cle: string;
@@ -65,7 +69,7 @@ export default async function AffichageParPoste({
   const isos = semaine.map((d) => d.iso);
   const admin = getAdminClient();
 
-  const [quarts, lignesRef, pqRows, valL, valP, typesAgence, ateliersR, jqR, placements] = await Promise.all([
+  const [quarts, lignesRef, pqRows, valL, valP, typesAgence, ateliersR, jqR, placements, motifs, equipes, rotRefs] = await Promise.all([
     getQuartsC(),
     getLignesPostesC(),
     getPosteQuartC(),
@@ -98,7 +102,53 @@ export default async function AffichageParPoste({
         .order("id")
         .returns<PlacementRow[]>()
     ),
+    getMotifsC(),
+    getEquipesC(),
+    getRotationRefsC(),
   ]);
+
+  // Formation sur poste (0100) : case du jour à motif « Formation sur poste » ET
+  // pendule désignant un poste. Lectures bornées au site et à la semaine ; la liste
+  // de motifs et celle des personnes trouvées restent courtes.
+  const motifsFormation = new Set(motifs.filter((m) => m.formation_poste).map((m) => m.id));
+  const formationParJour = new Map<string, string>(); // « personne:jour » -> poste
+  const persFormation = new Map<string, { nom: string; interim: boolean; equipe_id: string | null }>();
+  if (motifsFormation.size) {
+    const [absR, excR] = await Promise.all([
+      admin
+        .from("placement")
+        .select("personne_id, jour, motif_absence_id")
+        .eq("site_id", site.id)
+        .in("jour", isos)
+        .in("motif_absence_id", [...motifsFormation])
+        .returns<{ personne_id: string; jour: string; motif_absence_id: string | null }[]>(),
+      admin
+        .from("horaire_exception")
+        .select("personne_id, jour, poste_id")
+        .eq("site_id", site.id)
+        .in("jour", isos)
+        .not("poste_id", "is", null)
+        .returns<{ personne_id: string; jour: string; poste_id: string | null }[]>(),
+    ]);
+    if (absR.error) throw new Error(`placement (formations) : ${absR.error.message}`);
+    if (excR.error) throw new Error(`horaire_exception : ${excR.error.message}`);
+    for (const [k, v] of formationsSurPoste(absR.data ?? [], excR.data ?? [], motifsFormation)) formationParJour.set(k, v);
+    const ids = [...new Set([...formationParJour.keys()].map((k) => k.slice(0, k.indexOf(":"))))];
+    if (ids.length) {
+      const { data, error } = await admin
+        .from("personne")
+        .select("id, nom, prenom, type_contrat, equipe_id")
+        .eq("site_id", site.id)
+        .in("id", ids)
+        .returns<{ id: string; nom: string; prenom: string; type_contrat: string; equipe_id: string | null }[]>();
+      if (error) throw new Error(`personne (formations) : ${error.message}`);
+      for (const p of data ?? [])
+        persFormation.set(p.id, { nom: `${p.nom} ${p.prenom}`.trim(), interim: typesAgence.includes(p.type_contrat), equipe_id: p.equipe_id });
+    }
+  }
+  const quartsFixes = new Map(equipes.map((e) => [e.id, e.quart_fixe ?? null]));
+  const rotSemaine = rotationForWeek(rotRefs, isoDate(lundi));
+  const quartCodes = quarts.map((q) => q.code);
 
   const pq = pqDepuisLignes(pqRows);
   const validL = validitesDepuisLignes(valL);
@@ -167,7 +217,16 @@ export default async function AffichageParPoste({
               besoin[d] += effectif;
               tenues[d] += rangees.filter((rg) => !rg.sur && rg.jours[d]).length;
             });
-          postes.push({ id: p.id, nom: p.nom, attente: p.zone_attente, effectif, rangees });
+          // Formation sur poste : jours où chaque personne est en formation ici, sur ce quart.
+          const cycle = quartsDuPoste(pq, p.id, quartCodes);
+          const formations: { pid: string; jours: boolean[] }[] = [];
+          for (const [pid, pf] of persFormation) {
+            if (!formationSurQuart(q.code, quartDeLEquipe(pf.equipe_id, quartsFixes, rotSemaine), cycle)) continue;
+            const js = jours.map((d, i) => ouverts[i] && formationParJour.get(`${pid}:${d.iso}`) === p.id);
+            if (js.some(Boolean)) formations.push({ pid, jours: js });
+          }
+          formations.sort((x, y) => (persFormation.get(x.pid)?.nom ?? "").localeCompare(persFormation.get(y.pid)?.nom ?? ""));
+          postes.push({ id: p.id, nom: p.nom, attente: p.zone_attente, effectif, rangees, formations });
         }
         if (postes.length) lignesQ.push({ id: l.id, nom: l.nom, postes });
       }
@@ -251,10 +310,11 @@ export default async function AffichageParPoste({
                     // Un poste sans place ni personne (tourne à 0, ou zone d'attente
                     // vide) garde une rangée : il figure sur la feuille.
                     const rangees = p.rangees.length ? p.rangees : [{ sur: false, numero: null, jours: f.jours.map(() => null) } as Rangee];
-                    return rangees.map((rg, i) => (
+                    const nbRangs = rangees.length + p.formations.length;
+                    return [...rangees.map((rg, i) => (
                       <tr key={`${p.id}:${i}`}>
                         {i === 0 && (
-                          <td rowSpan={rangees.length} style={{ fontWeight: 600 }}>
+                          <td rowSpan={nbRangs} style={{ fontWeight: 600 }}>
                             {p.nom}
                             {p.attente && <div style={{ fontWeight: 400, fontSize: 9, color: "#6d28d9" }}>à répartir</div>}
                           </td>
@@ -273,7 +333,24 @@ export default async function AffichageParPoste({
                           );
                         })}
                       </tr>
-                    ));
+                    )),
+                    // Formation sur poste : une rangée par personne, hors places tenues / besoin.
+                    ...p.formations.map((fo) => {
+                      const pf = persFormation.get(fo.pid);
+                      return (
+                        <tr key={`${p.id}:f:${fo.pid}`}>
+                          <td style={{ textAlign: "center", color: "#6d28d9", fontSize: 9, fontStyle: "italic" }}>formation</td>
+                          {f.jours.map((d, j) => {
+                            if (!d.ouvert) return <td key={d.iso} style={{ background: "#f1f5f9", textAlign: "center", color: "#94a3b8" }}>–</td>;
+                            return (
+                              <td key={d.iso} className="pp-nom" style={{ fontStyle: "italic", borderStyle: fo.jours[j] ? "dashed" : undefined, background: fo.jours[j] && pf?.interim ? INTERIM_BG : undefined }}>
+                                {fo.jours[j] ? `${pf?.nom ?? ""} (formation)` : ""}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })];
                   })}
                 </tbody>
               ))}

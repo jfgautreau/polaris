@@ -8,7 +8,9 @@ import { requireModule, canWritePlacementData } from "@/lib/permissions";
 import { fetchAll } from "@/lib/fetch-all";
 import { enAvance } from "@/lib/en-avance";
 import { quartParDefaut, quartOuDefaut, memeQuart } from "@/lib/quarts";
-import { pqDepuisLignes, tourneSurQuart, effectifSurQuart } from "@/lib/poste-quart";
+import { pqDepuisLignes, tourneSurQuart, effectifSurQuart, quartsDuPoste } from "@/lib/poste-quart";
+import { formationsSurPoste, quartDeLEquipe, formationSurQuart } from "@/lib/formation-poste";
+import { texteSur } from "@/lib/couleur-texte";
 import { validitesDepuisLignes, actifLe } from "@/lib/referentiel-validite";
 import { isoDate, mondayOf, addDays } from "@/lib/week";
 import {
@@ -41,7 +43,7 @@ type Quart = { code: string; libelle: string; ordre: number; creneau: string | n
 type Personne = { id: string; nom: string; prenom: string; equipe_id: string | null; atelier_id: string | null; type_contrat: string };
 type Placement = { personne_id: string; poste_id: string | null; motif_absence_id: string | null; absence_id: string | null; non_travaille: boolean; quart_code: string | null; numero_rotation: string | null };
 type MatRow = { personne_id: string; poste_id: string; niveau_actuel: number };
-type Motif = { id: string; code_court: string; libelle: string; couleur: string; visible_operateurs?: boolean };
+type Motif = { id: string; code_court: string; libelle: string; couleur: string; visible_operateurs?: boolean; couleur_texte?: string | null; formation_poste?: boolean };
 type PcrRow = { poste_id: string; competence_id: string; competence: { nom: string; duree_validite_mois: number | null } | null };
 type PcDetRow = { personne_id: string; competence_id: string; date_obtention: string | null; date_expiration: string | null };
 
@@ -82,9 +84,9 @@ export default async function PlacementPage({
   const pCommentaires = enAvance(
     supabase
       .from("horaire_exception")
-      .select("personne_id, motif, debut, fin")
+      .select("personne_id, motif, debut, fin, poste_id")
       .eq("jour", jour)
-      .returns<{ personne_id: string; motif: string | null; debut: string | null; fin: string | null }[]>()
+      .returns<{ personne_id: string; motif: string | null; debut: string | null; fin: string | null; poste_id: string | null }[]>()
   );
   const pFullWrite = enAvance(canWritePlacementData(profile.role));
   const pChefTeams = enAvance(
@@ -629,6 +631,33 @@ export default async function PlacementPage({
     if (journee || eqCr) tpIds.push(p.id);
   }
 
+  // Formation sur poste (0100) : personne dont la case du jour porte un motif
+  // « Formation sur poste » ET dont la pendule désigne un poste du plan affiché.
+  // Montrée dans la tuile du poste, hors effectif (elle reste une absence). Quart :
+  // celui de son équipe ce jour-là s'il fait partie du cycle du poste, sinon tous
+  // les quarts où le poste tourne (src/lib/formation-poste.ts).
+  const formations: Record<string, { pid: string; motifId: string }[]> = {};
+  const motifsFormation = new Set(motifs.filter((m) => m.formation_poste).map((m) => m.id));
+  if (motifsFormation.size) {
+    const surPoste = formationsSurPoste(
+      (plD ?? []).map((r) => ({ personne_id: r.personne_id, jour, motif_absence_id: r.motif_absence_id })),
+      (hexD ?? []).map((e) => ({ personne_id: e.personne_id, jour, poste_id: e.poste_id })),
+      motifsFormation,
+    );
+    const persParId = new Map(personnes.map((p) => [p.id, p]));
+    const motifDe = new Map((plD ?? []).map((r) => [r.personne_id, r.motif_absence_id]));
+    for (const [k, posteId] of surPoste) {
+      if (!posteAfficheSet.has(posteId)) continue;
+      const pid = k.slice(0, k.indexOf(":"));
+      const p = persParId.get(pid);
+      const motifId = motifDe.get(pid);
+      if (!p || !motifId) continue;
+      const qe = quartDeLEquipe(p.equipe_id, quartFixe, rotWeek);
+      if (!formationSurQuart(quart, qe, quartsDuPoste(pq, posteId, quartCodes))) continue;
+      (formations[posteId] ??= []).push({ pid, motifId });
+    }
+  }
+
   return (
     <div className="pagecol">
       <AppHeader role={profile.role} active="/placement" />
@@ -654,7 +683,8 @@ export default async function PlacementPage({
         horsPlan={horsPlan}
         canPrefill={fullWrite}
         matrice={matrice}
-        motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, libelle: m.libelle, couleur: m.couleur, operateurs: m.visible_operateurs === true }))}
+        motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, libelle: m.libelle, couleur: m.couleur, texte: texteSur(m.couleur, m.couleur_texte), operateurs: m.visible_operateurs === true }))}
+        formations={formations}
         equipesParQuart={parQuart}
         habPoste={habPoste}
         habComp={habComp}

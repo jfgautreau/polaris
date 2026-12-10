@@ -5,14 +5,13 @@ import { requireModule, canWrite } from "@/lib/permissions";
 import LectureSeule from "@/components/LectureSeule";
 import ActifCheckbox from "@/components/ActifCheckbox";
 import {
-  createMotif, updateMotif, toggleMotif, toggleNonPlanifie, toggleVisibleOperateurs, toggleMasqueAffichage,
+  createMotif, updateMotif, toggleMotif, toggleNonPlanifie, toggleVisibleOperateurs, toggleMasqueAffichage, toggleFormationPoste,
   createAgence, updateAgence, toggleAgence,
   createAccueil, updateAccueil, toggleAccueil,
   createTypeContrat, updateTypeContrat, toggleTypeContrat, toggleTypeContratAgence,
 } from "./actions";
 import AjoutModal from "./AjoutModal";
 import BandeauErreur from "@/components/BandeauErreur";
-import FenetreAffichageInline from "./FenetreAffichageInline";
 import NomFichierInterimInline from "./NomFichierInterimInline";
 import { getCurrentSite } from "@/lib/current-site";
 import { CheckIcon, EditIcon } from "@/components/icons";
@@ -23,7 +22,6 @@ type Motif = { id: string; libelle: string; code_court: string; couleur: string;
 type Agence = { id: string; nom: string; actif: boolean };
 type Accueil = { id: string; libelle: string; ordre: number; actif: boolean };
 type TypeContrat = { code: string; libelle: string; actif: boolean; ordre: number; avec_agence: boolean };
-type FenetreAffichage = { mode?: "relatif" | "absolu"; jours_avant: number; jours_apres: number; nb_semaines?: number };
 
 // Règles d'écran de paramétrage (cf. CLAUDE.md — « Ossature des écrans de paramétrage »)
 // appliquées ici comme référence :
@@ -31,8 +29,8 @@ type FenetreAffichage = { mode?: "relatif" | "absolu"; jours_avant: number; jour
 //   - Icône 💾 (disquette) à la place du bouton « Enregistrer ».
 //   - Colonne « Actif » à droite, case à cocher (ActifCheckbox) — remplace le
 //     couple ancien « badge Statut + bouton Désactiver/Réactiver ».
-//   - Bloc de réglages simples (couple de nombres) : enregistrement automatique
-//     à la modification, sans bouton (cf. FenetreAffichageInline).
+//   - Bloc de réglage simple : enregistrement automatique à la modification,
+//     sans bouton (cf. NomFichierInterimInline).
 
 export default async function MotifsPage({
   searchParams,
@@ -43,11 +41,10 @@ export default async function MotifsPage({
 
   const sp = await searchParams;
   const supabase = await getServerClient();
-  const [motifsR, agencesR, typesR, fenR, paramRhR, site, accueilsR, masquesR, textesR] = await Promise.all([
+  const [motifsR, agencesR, typesR, paramRhR, site, accueilsR, masquesR, textesR, formationsR] = await Promise.all([
     supabase.from("motif_absence").select("id, libelle, code_court, couleur, actif, non_planifie, code_gt, visible_operateurs").order("libelle").returns<Motif[]>(),
     supabase.from("agence_interim").select("id, nom, actif").order("nom").returns<Agence[]>(),
     supabase.from("type_contrat").select("code, libelle, actif, ordre, avec_agence").order("ordre").returns<TypeContrat[]>(),
-    supabase.from("parametre_affichage").select("mode, jours_avant, jours_apres, nb_semaines").maybeSingle<FenetreAffichage>(),
     // Réglages RH du site (0093, RLS : ligne du site courant).
     supabase.from("parametre_rh").select("interim_nom_fichier").maybeSingle<{ interim_nom_fichier: string | null }>(),
     getCurrentSite(),
@@ -58,7 +55,11 @@ export default async function MotifsPage({
     supabase.from("motif_absence").select("id, masque_affichage").returns<{ id: string; masque_affichage: boolean }[]>(),
     // Couleur du texte (0099) : lue à part, pour la même raison.
     supabase.from("motif_absence").select("id, couleur_texte").returns<{ id: string; couleur_texte: string | null }[]>(),
+    // Formation sur poste (0100) : lue à part, pour la même raison.
+    supabase.from("motif_absence").select("id, formation_poste").returns<{ id: string; formation_poste: boolean }[]>(),
   ]);
+  const formationDispo = !formationsR.error;
+  const formations = new Map((formationsR.data ?? []).map((m) => [m.id, m.formation_poste]));
   const texteDispo = !textesR.error;
   const textes = new Map((textesR.data ?? []).map((m) => [m.id, m.couleur_texte]));
   const masqueDispo = !masquesR.error;
@@ -95,19 +96,6 @@ export default async function MotifsPage({
       types = (r2.data ?? []).map((t) => ({ ...t, avec_agence: false }));
     }
   }
-  // Repli tolérant : la migration 0067 (colonnes mode/nb_semaines) peut ne pas
-  // être encore appliquée. En cas d'erreur, on retente avec les seules colonnes
-  // historiques pour ne pas bloquer l'écran.
-  let fenetre: FenetreAffichage = { mode: "relatif", jours_avant: 1, jours_apres: 4, nb_semaines: 2 };
-  let fenetreIndispo = false;
-  if (!fenR.error && fenR.data) {
-    fenetre = { mode: "relatif", nb_semaines: 2, ...fenR.data };
-  } else if (fenR.error) {
-    const r2 = await supabase.from("parametre_affichage").select("jours_avant, jours_apres").maybeSingle<{ jours_avant: number; jours_apres: number }>();
-    if (!r2.error) fenetre = { mode: "relatif", nb_semaines: 2, ...(r2.data ?? { jours_avant: 1, jours_apres: 4 }) };
-    else fenetreIndispo = true;
-  }
-
   return (
     <>
       <AppHeader role={profile.role} active="/admin/motifs" />
@@ -148,6 +136,15 @@ export default async function MotifsPage({
           motif ; décoché, le libellé du motif s&apos;affiche (« Formation »).
           {!masqueDispo && (
             <> <strong style={{ color: "var(--danger)" }}>Exécutez la migration 0098</strong> dans le SQL Editor pour activer cette colonne.</>
+          )}
+        </p>
+        <p className="muted" style={{ marginTop: -8, marginBottom: 16 }}>
+          <strong>Formation sur poste</strong> : cochée, la pendule du Planning propose, pour
+          une case portant ce motif, la liste des postes. La personne apparaît alors dans la
+          tuile de ce poste au Placement et sur sa ligne de l&apos;Affichage par poste, notée
+          « formation », sans compter dans l&apos;effectif du poste.
+          {!formationDispo && (
+            <> <strong style={{ color: "var(--danger)" }}>Exécutez la migration 0100</strong> dans le SQL Editor pour activer cette colonne.</>
           )}
         </p>
         <p className="muted" style={{ marginTop: -8, marginBottom: 16 }}>
@@ -193,6 +190,7 @@ export default async function MotifsPage({
                 <th style={{ width: 90, textAlign: "center" }}>Non planifié</th>
                 <th style={{ width: 100, textAlign: "center" }} title="Coché : les personnes absentes pour ce motif figurent, avec le motif, sur le « PDF pour Affich. » du Placement. Décoché : elles n'y apparaissent pas.">PDF pour Affich.</th>
                 <th style={{ width: 100, textAlign: "center", cursor: "help" }} title="Affichage (plannings des écrans TV et feuilles imprimées). Coché : la personne absente pour ce motif est notée « Absence », sans motif. Décoché : le libellé du motif s'affiche à la place (exemple : « Formation »).">Motif masqué</th>
+                <th style={{ width: 100, textAlign: "center", cursor: "help" }} title="Coché : la pendule du Planning propose un poste pour ce motif ; la personne apparaît dans la tuile de ce poste au Placement et à l'Affichage par poste, notée « formation », hors effectif.">Formation sur poste</th>
                 <th style={{ width: 90 }}></th>
                 <th style={{ width: 60, textAlign: "center" }}>Actif</th>
               </tr>
@@ -218,6 +216,13 @@ export default async function MotifsPage({
                     <td style={{ textAlign: "center" }}>
                       {masqueDispo ? (
                         <ActifCheckbox id={m.id} actif={masques.get(m.id) ?? true} action={toggleMasqueAffichage} title={(masques.get(m.id) ?? true) ? "Masqué : « Absence » sur l'Affichage — afficher le motif" : "Le motif s'affiche sur l'Affichage — le masquer"} />
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      {formationDispo ? (
+                        <ActifCheckbox id={m.id} actif={formations.get(m.id) ?? false} action={toggleFormationPoste} title={(formations.get(m.id) ?? false) ? "Formation sur poste — ne plus proposer de poste" : "Proposer un poste dans la pendule (formation sur poste)"} />
                       ) : (
                         <span className="muted">—</span>
                       )}
@@ -250,6 +255,13 @@ export default async function MotifsPage({
                         <span className="muted">—</span>
                       )}
                     </td>
+                    <td style={{ textAlign: "center" }}>
+                      {formationDispo ? (
+                        <ActifCheckbox id={m.id} actif={formations.get(m.id) ?? false} action={toggleFormationPoste} title={(formations.get(m.id) ?? false) ? "Formation sur poste — ne plus proposer de poste" : "Proposer un poste dans la pendule (formation sur poste)"} />
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
                     <td style={{ whiteSpace: "nowrap", textAlign: "center" }}>
                       <Link href={`/admin/motifs?edit=motif:${m.id}`} className="iconbtn edit" scroll={false} prefetch={false} title="Modifier"><EditIcon /></Link>
                     </td>
@@ -259,7 +271,7 @@ export default async function MotifsPage({
                   </tr>
                 )
               )}
-              {motifs.length === 0 && (<tr><td colSpan={8} className="muted">Aucun motif.</td></tr>)}
+              {motifs.length === 0 && (<tr><td colSpan={10} className="muted">Aucun motif.</td></tr>)}
             </tbody>
           </table>
         </div>
@@ -522,27 +534,6 @@ export default async function MotifsPage({
               </table>
             </div>
           </>
-        )}
-
-        {/* ---------------- Fenêtre d'affichage du planning (0040) ---------------- */}
-        <h2 style={{ marginTop: 32, marginBottom: 4 }}>Fenêtre d&apos;affichage du planning</h2>
-        <p className="muted" style={{ marginBottom: 16 }}>
-          Nombre de jours affichés autour d&apos;aujourd&apos;hui sur l&apos;écran TV et les vues
-          glissantes du planning. Défaut : <strong>J−1</strong> et <strong>J+4</strong>.
-          Enregistrement automatique.
-        </p>
-
-        {fenetreIndispo ? (
-          <div className="card" style={{ marginBottom: 24 }}>
-            <p className="muted" style={{ margin: 0 }}>
-              La table des paramètres d&apos;affichage n&apos;existe pas encore : exécutez la migration{" "}
-              <strong>0040_types_contrat_et_affichage.sql</strong> dans le SQL Editor.
-            </p>
-          </div>
-        ) : (
-          <div className="card" style={{ marginBottom: 24 }}>
-            <FenetreAffichageInline initial={fenetre} />
-          </div>
         )}
 
         </LectureSeule>

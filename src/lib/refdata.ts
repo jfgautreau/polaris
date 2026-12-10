@@ -120,20 +120,23 @@ type MotifRow = {
   visible_operateurs: boolean;
   // Couleur du texte choisie (0099) ; null = automatique (cf. couleur-texte.ts).
   couleur_texte: string | null;
+  // Formation sur poste (0100) : la pendule du Planning propose un poste.
+  formation_poste: boolean;
 };
 
 const getMotifsBySite = unstable_cache(
   async (site: string) => {
     const lire = (colonnes: string) =>
       getAdminClient().from("motif_absence").select(colonnes).eq("actif", true).eq("site_id", site).order("libelle");
-    const r = await lire("id, code_court, libelle, couleur, visible_operateurs, couleur_texte");
+    const r = await lire("id, code_court, libelle, couleur, visible_operateurs, couleur_texte, formation_poste");
     if (!r.error) return (r.data ?? []) as unknown as MotifRow[];
     // Colonne couleur_texte (0099) pas encore en base : mêmes motifs, texte automatique.
     const r2 = await lire("id, code_court, libelle, couleur, visible_operateurs");
     if (r2.error) throw new Error(`motif_absence : ${r2.error.message}`); // jamais mémorisée
-    return ((r2.data ?? []) as unknown as Omit<MotifRow, "couleur_texte">[]).map((m) => ({ ...m, couleur_texte: null }));
+    return ((r2.data ?? []) as unknown as Omit<MotifRow, "couleur_texte" | "formation_poste">[]).map((m) => ({ ...m, couleur_texte: null, formation_poste: false }));
   },
-  ["refdata-motifs"],
+  // Clé versionnée (0100) : une entrée en cache sans formation_poste n'est pas relue.
+  ["refdata-motifs-v2"],
   { ...OPTS, tags: [MOTIFS_TAG] }
 );
 export async function getMotifsC() {

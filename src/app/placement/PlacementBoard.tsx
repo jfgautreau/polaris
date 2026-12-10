@@ -27,7 +27,7 @@ type Poste = { id: string; nom: string; nomCourt: string | null; effectifRequis:
 type Group = { ligneId: string; ligneNom: string; postes: Poste[]; fermee?: boolean; couleur?: string | null };
 type Personne = { id: string; nom: string; prenom: string; equipe_id: string | null; atelier_id: string | null; type_contrat: string; couleur: string | null; editable: boolean };
 // `operateurs` (0083) : motif montré sur le « PDF pour Affich. » (choix des RH).
-type Motif = { id: string; code: string; libelle: string; couleur: string; operateurs?: boolean };
+type Motif = { id: string; code: string; libelle: string; couleur: string; texte?: string; operateurs?: boolean };
 
 // Pseudo-atelier de la vue Absences (valeur du parametre ?atelier=).
 const VUE_ABSENCES = "absences";
@@ -96,6 +96,7 @@ export default function PlacementBoard({
   agenceCodes = ["INTERIM"],
   quartBandeau,
   canPrefill = false,
+  formations = {},
 }: {
   title?: ReactNode;
   jour: string;
@@ -153,6 +154,10 @@ export default function PlacementBoard({
   // Écriture complète (droit Planning ou Placement, jamais le chef d'équipe) :
   // affiche le bouton « Pré-affectation » du jour, du service et du quart affichés.
   canPrefill?: boolean;
+  // Formation sur poste (0100) : poste -> personnes en formation dessus ce jour,
+  // sur ce quart (calcul serveur, src/lib/formation-poste.ts). Affichées dans la
+  // tuile, hors effectif, sans numéro, non déplaçables.
+  formations?: Record<string, { pid: string; motifId: string }[]>;
 }) {
   const router = useRouter();
   const [place, setPlace] = useState<Record<string, string>>(placeInit);
@@ -323,6 +328,26 @@ export default function PlacementBoard({
   // Occupants d'un numero precis / du poste hors numero.
   const occupantsNum = (posteId: string, num: string) => occupants(posteId).filter((p) => numero[p.id] === num);
   const occupantsSansNum = (posteId: string) => occupants(posteId).filter((p) => !numero[p.id]);
+
+  // Personnes en formation sur ce poste, tant que leur case porte encore le motif
+  // (un changement fait à l'écran les retire aussitôt). Jamais comptées.
+  const enFormation = (posteId: string) =>
+    (formations[posteId] ?? []).flatMap((f) => {
+      const p = persById.get(f.pid);
+      return p && place[f.pid] === `m:${f.motifId}` ? [{ p, mo: motifById.get(f.motifId) }] : [];
+    });
+  const chipFormation = ({ p, mo }: { p: Personne; mo: Motif | undefined }) => (
+    <span
+      key={`f:${p.id}`}
+      className={s.chip}
+      onClick={(e) => e.stopPropagation()}
+      style={{ borderStyle: "dashed", borderColor: mo?.couleur ?? "#94a3b8", cursor: "default", opacity: 0.9 }}
+      title={`${p.nom} ${p.prenom} — en formation sur ce poste (${mo?.libelle ?? "formation"}), hors effectif`}
+    >
+      <span style={{ fontSize: 9, fontWeight: 700, padding: "0 3px", borderRadius: 3, background: mo?.couleur ?? "#e2e8f0", color: mo?.texte ?? "#111827" }}>form.</span>
+      <span style={{ fontStyle: "italic" }}><NomPrenom p={p} /></span>
+    </span>
+  );
 
   // Numeros du poste (« 12, 15-17 » -> 4 cases). Memorise : parse a chaque cellule
   // serait du gaspillage sur un plan de 80 postes.
@@ -1305,6 +1330,10 @@ export default function PlacementBoard({
                             </div>
                           )}
                         </div>
+                        {/* Formation sur poste (0100) : hors effectif, non numérotée, non déplaçable. */}
+                        {enFormation(po.id).length > 0 && (
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2 }}>{enFormation(po.id).map(chipFormation)}</div>
+                        )}
                       </div>
                     );
                   })}
@@ -1510,6 +1539,13 @@ export default function PlacementBoard({
           const sur = occ.length > effReq;
           const trou = occ.length < effReq;
           const nums = numerosDe(po);
+          // Formation sur poste (0100) : sous les occupants, « (formation) », hors comptage.
+          const form = enFormation(po.id);
+          const lignesFormation = form.map(({ p }) => (
+            <div key={`f:${p.id}`} className={s.printNom} style={{ fontStyle: "italic" }}>
+              <NomPrenom p={p} /> (formation)
+            </div>
+          ));
           // Ligne d'un occupant imprimé : badge (n° de rotation) + NOM Prénom +
           // éventuel commentaire du jour (horaire_exception.motif).
           const ligneOcc = (p: Personne, badge: ReactNode) => {
@@ -1541,7 +1577,7 @@ export default function PlacementBoard({
               </div>
               {nums.length === 0 ? (
                 // Poste sans numéro de rotation : liste des occupants (ou —).
-                occ.length === 0 ? (
+                occ.length === 0 && form.length === 0 ? (
                   <div className={s.printVide}>—</div>
                 ) : (
                   occ.map((p) => ligneOcc(p, numero[p.id] ? <span className={s.printNum}>{numero[p.id]}</span> : null))
@@ -1566,6 +1602,7 @@ export default function PlacementBoard({
                   {occupantsSansNum(po.id).map((p) => ligneOcc(p, null))}
                 </>
               )}
+              {lignesFormation}
             </div>
           );
         };

@@ -117,6 +117,21 @@ export async function toggleMasqueAffichage(fd: FormData) {
   done(error);
 }
 
+// Formation sur poste (0100) : coché = la pendule du Planning propose un poste
+// pour ce motif ; la personne apparaît alors dans la tuile de ce poste au
+// Placement et à l'Affichage par poste, marquée « formation », hors effectif.
+// Même convention : `actif` porte le NOUVEL état.
+export async function toggleFormationPoste(fd: FormData) {
+  const supabase = await requireModuleWrite("motifs");
+  const site = await getCurrentSite();
+  const { error } = await supabase
+    .from("motif_absence")
+    .update({ formation_poste: fd.get("actif") === "true" })
+    .eq("id", s(fd, "id"))
+    .eq("site_id", site.id);
+  done(error);
+}
+
 // ----- Agences d'interim -----
 // Liste fermee alimentant le menu deroulant « Agence » des periodes de contrat
 // (cf. src/app/personnel/PeriodesEditor.tsx). Desactiver plutot que supprimer :
@@ -239,24 +254,5 @@ export async function toggleTypeContratAgence(fd: FormData) {
     .update({ avec_agence: fd.get("actif") === "true" })
     .eq("code", s(fd, "code"))
     .eq("site_id", site.id);
-  done(error);
-}
-
-// ----- Fenetre d'affichage du planning (migration 0040, PK site_id depuis 0051) -----
-// Un enregistrement par site. Le client admin bypass la RLS : on passe site_id
-// explicitement pour ne pas ecrire dans la ligne d'un autre site.
-
-export async function updateFenetreAffichage(fd: FormData) {
-  const { getCurrentSite } = await import("@/lib/current-site");
-  const site = await getCurrentSite();
-  const supabase = await requireModuleWrite("motifs");
-  const avant = Math.max(0, Math.min(14, Number(s(fd, "jours_avant") || "1")));
-  const apres = Math.max(0, Math.min(30, Number(s(fd, "jours_apres") || "4")));
-  const { error } = await supabase
-    .from("parametre_affichage")
-    .upsert(
-      { site_id: site.id, jours_avant: avant, jours_apres: apres, updated_at: new Date().toISOString() },
-      { onConflict: "site_id" },
-    );
   done(error);
 }
