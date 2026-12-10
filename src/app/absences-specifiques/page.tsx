@@ -7,7 +7,7 @@ import { grouperAbsences, type JourAbsence } from "@/lib/absences-periodes";
 import { isoDate, addDays } from "@/lib/week";
 import AbsencesEditor, { type PeriodeVue } from "./AbsencesEditor";
 
-type Personne = { id: string; nom: string; prenom: string; atelier_id: string | null; equipe_id: string | null };
+type Personne = { id: string; nom: string; prenom: string; atelier_id: string | null; equipe_id: string | null; type_contrat: string | null };
 type Motif = { id: string; code_court: string; libelle: string; couleur: string; couleur_texte?: string | null };
 type Atelier = { id: string; nom: string };
 
@@ -24,7 +24,7 @@ type Atelier = { id: string; nom: string };
 export default async function AbsencesSpecifiquesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ atelier?: string; search?: string; motif?: string; equipe?: string; historique?: string }>;
+  searchParams: Promise<{ atelier?: string; search?: string; motif?: string; equipe?: string; contrat?: string; historique?: string }>;
 }) {
   const { profile, perms } = await requireModule("absences", "read");
   const canEdit = canWrite(perms, "absences");
@@ -34,6 +34,8 @@ export default async function AbsencesSpecifiquesPage({
   // Motifs filtrés (?motif=id1,id2), revalidés côté client contre la liste.
   const motifInit = (sp.motif ?? "").split(",").filter(Boolean);
   const equipeInit = sp.equipe ?? "";
+  // Type de contrat (?contrat=<code>) : reflet du contrat sur la fiche (personne.type_contrat).
+  const contratInit = sp.contrat ?? "";
   // Historique (2026-10-16, journaux Supabase : ~24 000 jours relus à chaque
   // ouverture, 24 appels). Par défaut, seules les périodes qui se terminent
   // depuis moins de 12 mois (ou à venir) ; `?historique=tout` charge tout.
@@ -43,11 +45,11 @@ export default async function AbsencesSpecifiquesPage({
   const limite = toutHistorique ? null : isoDate(d);
 
   const supabase = await getServerClient();
-  const [persData, { data: motifData }, { data: ateliersData }, joursRecents, { data: absData }, equipes] = await Promise.all([
+  const [persData, { data: motifData }, { data: ateliersData }, joursRecents, { data: absData }, equipes, { data: contratsData }] = await Promise.all([
     // Map des libellés : toutes les personnes (y compris parties) pour ne jamais
     // afficher « ? » sur une absence dont la personne a changé de statut.
     // fetchAll : partis compris, l'effectif approche les 1000 lignes (troncature muette).
-    fetchAll<Personne>(() => supabase.from("personne").select("id, nom, prenom, atelier_id, equipe_id").order("nom").order("id").returns<Personne[]>()),
+    fetchAll<Personne>(() => supabase.from("personne").select("id, nom, prenom, atelier_id, equipe_id, type_contrat").order("nom").order("id").returns<Personne[]>()),
     // Motifs actifs du site, en cache (refdata) : portent aussi la couleur du texte (0099).
     getMotifsC().then((data): { data: Motif[] } => ({ data })),
     supabase.from("atelier").select("id, nom").eq("actif", true).order("ordre_affichage").order("nom").returns<Atelier[]>(),
@@ -67,6 +69,8 @@ export default async function AbsencesSpecifiquesPage({
     // Commentaires des absences déclarées, indexés par id.
     supabase.from("absence").select("id, commentaire").returns<{ id: string; commentaire: string | null }[]>(),
     getEquipesC(),
+    // Types de contrat du site (filtre « Contrat »), même lecture que le Personnel.
+    supabase.from("type_contrat").select("code, libelle").eq("actif", true).order("ordre").returns<{ code: string; libelle: string }[]>(),
   ]);
 
   // Une absence en cours à la limite (jour posé dans ses premiers jours) a pu
@@ -120,6 +124,7 @@ export default async function AbsencesSpecifiquesPage({
         label,
         atelier_id: p?.atelier_id ?? null,
         equipe_id: p?.equipe_id ?? null,
+        type_contrat: p?.type_contrat ?? null,
         motif_absence_id: per.motif_absence_id ?? "",
         debut: per.debut,
         fin: per.fin,
@@ -145,7 +150,7 @@ export default async function AbsencesSpecifiquesPage({
         <p className="muted" style={{ marginBottom: 16 }}>
           Les absences de l&apos;effectif, reconstruites à partir des jours posés au planning
           (une période déclarée <strong>ou</strong> des jours saisis un à un). Filtrez par nom,
-          service, équipe, motif ou période. Le crayon modifie, la corbeille libère les jours.
+          service, équipe, type de contrat, motif ou période. Le crayon modifie, la corbeille libère les jours.
         </p>
         <AbsencesEditor
           personnes={personnes}
@@ -157,6 +162,8 @@ export default async function AbsencesSpecifiquesPage({
           motifInit={motifInit}
           equipes={equipes.map((e) => ({ id: e.id, nom: e.nom }))}
           equipeInit={equipeInit}
+          contrats={contratsData ?? []}
+          contratInit={contratInit}
           limite={limite}
           canEdit={canEdit}
         />

@@ -180,7 +180,8 @@ select {
 }
 
 /* Champs date : tout le champ ouvre le calendrier (OuvertureCalendrier.tsx) —
-   icône un peu plus grande et curseur main (Chrome / Edge). Écran seulement. */
+   curseur main (Chrome / Edge). Icône à sa taille d'origine : l'agrandir rognait
+   l'année dans les champs étroits (Personnel, colonne Livret). Écran seulement. */
 @media screen {
   input[type="date"]:not(:disabled):not([readonly]),
   input[type="datetime-local"]:not(:disabled):not([readonly]),
@@ -190,10 +191,6 @@ select {
   input[type="datetime-local"]::-webkit-calendar-picker-indicator,
   input[type="month"]::-webkit-calendar-picker-indicator,
   input[type="week"]::-webkit-calendar-picker-indicator {
-    width: 16px;
-    height: 16px;
-    padding: 2px;
-    margin-left: 2px;
     cursor: pointer;
   }
   input:disabled::-webkit-calendar-picker-indicator { cursor: default; }

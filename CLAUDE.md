@@ -409,12 +409,12 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 ## Écrans — repères
 - **Planning** (`src/app/planning/`) : 3 semaines, la choisie à gauche puis S+1, S+2. Filtres
   Quart / Service / Équipe (mode AUTO = équipes du quart ∪ personnes réellement placées sur
-  ce quart). Bandeau de rappel du quart (`QuartBandeau`, couleur `quart.couleur`, gris en
-  AUTO). Bascule **Suivre le quart / Suivre l'équipe** (`?vue=equipe`, une équipe
+  ce quart). Plus de bandeau « Vous éditez le quart… » (retiré le 2026-12-10 : la bande de quart de chaque semaine suffit ;
+  `QuartBandeau` ne sert plus qu'au Placement). Bascule **Suivre le quart / Suivre l'équipe** (`?vue=equipe`, une équipe
   tournante exigée) : chaque semaine prend le quart de l'équipe (`Jour.quart`, groupes
   et effectifs **par semaine** dans la grille) ; bande de quart colorée par semaine en tête (dans les deux vues, même quart sur les 3 semaines en « Suivre le quart »,
   `BANDE_H` décale tous les en-têtes figés) ; `»` écrit chaque jour sur son quart et
-  saute un poste hors cycle. Jours de semaine toujours affichés (jour fermé = message fusionné). Bilan : Besoin / Présent / Delta, catégories,
+  saute un poste hors cycle. Jours de semaine toujours affichés (jour fermé = message fusionné). Bilan (Besoin / Présent / Delta retirés le 2026-12-10) : catégories,
   ligne **poste au choix** (menu, `localStorage planning.bilanPoste`, présents / effectif du poste sur le quart), Alertes. Bascule
   Conducteurs (`?cond=1`) et **Managers** (`?mgr=1`, 2026-12-10 : poste fixe `manager` ou placé sur un poste `manager` dans les 3 semaines ; union avec Conducteurs). **Multi-sélection** Service / Équipe par Ctrl+clic (`atelier=a,b`, `equipe=a,b`, `src/lib/planning-filtres.ts`, ≤ 20) : le serveur suit l'union ; quart déduit, « Suivre l'équipe » et `»` du jour exigent UNE équipe ; le menu ne reporte que la première valeur. **Intérim F/H** au Planning seul (`planning-interim.ts`) : femme = gris, homme ou sexe vide = jaune ; ailleurs tout reste jaune. Pendule 🕐 (horaire + commentaire, `horaire_exception` ; son `»`
   recopie l'horaire sur les mêmes jours cibles que `»`, jours postés → postés, Formation →
@@ -490,7 +490,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   parmi les actifs (409) ; erreurs en toast fixe bas-centre.
 - **Absences** (module `absences`, `src/app/absences-specifiques/`) : périodes reconstruites
   depuis les jours ; édition inline ; filtres synchronisés à l'URL — nom, période, **Service**
-  et **Équipe** en boutons avec compteurs, **Motif** en pastilles (plusieurs, `motif=a,b`) ;
+  et **Équipe** en boutons avec compteurs, **Contrat** (`?contrat=<code>`, reflet `personne.type_contrat`, 2026-12-10), **Motif** en pastilles (plusieurs, `motif=a,b`) ;
   chaque compteur tient compte des autres filtres. **Historique** (2026-10-16) : par défaut les
   périodes terminées depuis < 12 mois ou à venir (`?historique=tout` pour tout) ; une absence en
   cours à la limite est reconstituée en entier (passé relu pour ces seules personnes).

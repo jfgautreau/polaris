@@ -25,7 +25,6 @@ import { PenduleIcon, TvIcon } from "@/components/icons";
 import { INTERIM_BG } from "@/lib/interim";
 import { avecRetour } from "@/lib/retour-planning";
 import { texteSur } from "@/lib/couleur-texte";
-import QuartBandeau from "./QuartBandeau";
 import PlanningGrid from "./PlanningGrid";
 import PlanningParPoste from "./PlanningParPoste";
 import VueBascule from "./VueBascule";
@@ -356,13 +355,6 @@ export default async function PlanningPage({
   const groupsParQuart = new Map(quartsDistincts.map((q) => [q, postesDuQuart(groupsAtelier, q)]));
   const groupsDe = (q: string) => groupsParQuart.get(q) ?? [];
 
-  // Besoin de ligne = somme des effectifs requis SUR LE QUART AFFICHÉ (et non plus
-  // l'effectif unique du poste, qui ignorait le quart). Clé « quart:ligne ».
-  const lineEffectif: Record<string, number> = {};
-  for (const q of quartsDistincts)
-    for (const g of groupsDe(q))
-      lineEffectif[`${q}:${g.ligneId}`] = g.postes.reduce((s, p) => s + effectifSurQuart(pq, p.id, q, p.effectif_requis), 0);
-
   // Perf P5 (2026-09-28) — VAGUE 2. Ces lectures ne dépendent que de l'effectif
   // (vague 1), des postes affichés ou des 3 semaines : elles partent ICI, en même
   // temps que l'ouverture, et chaque bloc plus bas attend la sienne au lieu de les
@@ -499,10 +491,9 @@ export default async function PlanningPage({
       const qa = quartActif(d.iso);
       const q = quartsSemaine[d.wi];
       const openIds = qa ? groupsDe(q).filter((g) => lineOpen(d.iso, g.ligneId)).map((g) => g.ligneId) : [];
-      const besoin = openIds.reduce((s, lid) => s + (lineEffectif[`${q}:${lid}`] ?? 0), 0);
       // open (= not-closed) ne dépend plus que du quart : une colonne où toutes les
-      // lignes sont fermées par l'ordo reste ouverte, avec besoin/catRequis à 0.
-      return { ...d, open: qa, besoin, openIds };
+      // lignes sont fermées par l'ordo reste ouverte, avec catRequis à 0.
+      return { ...d, open: qa, openIds };
     })
     .filter((d) => dowMon(d.iso) < 5 || d.open);
 
@@ -518,7 +509,6 @@ export default async function PlanningPage({
     openAllByIso[d.iso] = quartActif(d.iso) ? groupsAll.map((g) => g.ligneId) : [];
 
   const days = visible.map((d) => ({ iso: d.iso, nom: d.nom, num: d.num, firstOfWeek: d.firstOfWeek, closed: !d.open, wi: d.wi, quart: quartsSemaine[d.wi] }));
-  const besoin = visible.map((d) => d.besoin);
   const visIsos = visible.map((d) => d.iso);
 
   // Perf P5 — VAGUE 3 : lectures bornées aux jours visibles, lancées ensemble.
@@ -1187,7 +1177,6 @@ export default async function PlanningPage({
             weekNav={<WeekNav base="/planning" semaine={centerIso} extra={extra} />}
             actions={raccourcis}
             gauche={<VueBascule parPoste />}
-            quartBandeau={<QuartBandeau quart={quart} quarts={quarts} suivi={null} />}
           />
         ) : (
         <PlanningGrid
@@ -1208,7 +1197,6 @@ export default async function PlanningPage({
           motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, couleur: m.couleur, texte: texteSur(m.couleur, m.couleur_texte), libelle: m.libelle, formationPoste: m.formation_poste === true }))}
           postesFormation={postesFormation}
           formationMotifId={motifs.find((m) => m.libelle.toLowerCase().includes("formation"))?.id ?? null}
-          besoin={besoin}
           initial={initial}
           matrice={matrice}
           habPoste={habPoste}
@@ -1277,13 +1265,6 @@ export default async function PlanningPage({
                 <PenduleIcon size={18} />
               </FiltrePersonnesToggle>
             </>
-          }
-          quartBandeau={
-            <QuartBandeau
-              quart={quart}
-              quarts={quarts}
-              suivi={suivreEquipe && eqSel ? { equipe: eqSel.nom } : null}
-            />
           }
         />
         )}

@@ -22,6 +22,7 @@ export type PeriodeVue = {
   label: string;
   atelier_id: string | null;
   equipe_id: string | null;
+  type_contrat: string | null;
   motif_absence_id: string;
   debut: string;
   fin: string;
@@ -65,6 +66,8 @@ export default function AbsencesEditor({
   motifInit = [],
   equipes = [],
   equipeInit = "",
+  contrats = [],
+  contratInit = "",
   limite = null,
   canEdit,
 }: {
@@ -79,6 +82,9 @@ export default function AbsencesEditor({
   motifInit?: string[];
   equipes?: { id: string; nom: string }[];
   equipeInit?: string;
+  // Types de contrat du site (CDI, intérim…) et filtre initial (?contrat=<code>).
+  contrats?: { code: string; libelle: string }[];
+  contratInit?: string;
   // Historique chargé (2026-10-16) : date limite des périodes affichées (celles
   // qui se terminent à partir de cette date), ou null = tout l'historique.
   limite?: string | null;
@@ -111,13 +117,14 @@ export default function AbsencesEditor({
   const [fDu, setFDu] = useState("");
   const [fAu, setFAu] = useState("");
   const [fEquipe, _setFEquipe] = useState(equipeInit);
+  const [fContrat, _setFContrat] = useState(contratInit);
   // 2026-10-16 (journaux Supabase) : `window.history.replaceState` et non plus
   // `router.replace`, qui relançait TOUT le chargement serveur à chaque frappe
   // (7 rechargements en 5 s pour un nom tapé) alors que les filtres s'appliquent
   // ici, dans le navigateur. Next.js synchronise son routeur sur l'historique
   // natif : `useSearchParams` suit, et un `router.refresh()` ultérieur repart
   // bien de l'URL à jour (même garantie qu'avant, sans aller-retour).
-  const syncUrl = (patch: Partial<{ search: string; atelier: string; motif: string; equipe: string }>) => {
+  const syncUrl = (patch: Partial<{ search: string; atelier: string; motif: string; equipe: string; contrat: string }>) => {
     const p = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(patch)) {
       if (v) p.set(k, v);
@@ -130,6 +137,7 @@ export default function AbsencesEditor({
   const setFAtelier = (v: string) => { _setFAtelier(v); syncUrl({ atelier: v }); };
   const setFMotifs = (v: string[]) => { _setFMotifs(v); syncUrl({ motif: v.join(",") }); };
   const setFEquipe = (v: string) => { _setFEquipe(v); syncUrl({ equipe: v }); };
+  const setFContrat = (v: string) => { _setFContrat(v); syncUrl({ contrat: v }); };
   const basculerMotif = (id: string) => setFMotifs(fMotifs.includes(id) ? fMotifs.filter((x) => x !== id) : [...fMotifs, id]);
   // Lien de retour Planning : lit l'URL LIVE (pas nomInit qui reste figé à
   // l'initialisation) → l'utilisateur revient avec les filtres qu'il vient
@@ -309,15 +317,17 @@ export default function AbsencesEditor({
   const okService = (a: PeriodeVue) => !fAtelier || a.atelier_id === fAtelier;
   const okEquipe = (a: PeriodeVue) => !fEquipe || a.equipe_id === fEquipe;
   const okMotif = (a: PeriodeVue) => !fMotifs.length || fMotifs.includes(a.motif_absence_id);
+  const okContrat = (a: PeriodeVue) => !fContrat || a.type_contrat === fContrat;
   const compter = (lignes: PeriodeVue[], cle: (a: PeriodeVue) => string) => {
     const c = new Map<string, number>();
     for (const a of lignes) c.set(cle(a), (c.get(cle(a)) ?? 0) + 1);
     return c;
   };
-  const parService = compter(horsMotif.filter((a) => okEquipe(a) && okMotif(a)), (a) => a.atelier_id ?? "");
-  const parEquipe = compter(horsMotif.filter((a) => okService(a) && okMotif(a)), (a) => a.equipe_id ?? "");
-  const parMotif = compter(horsMotif.filter((a) => okService(a) && okEquipe(a)), (a) => a.motif_absence_id);
-  const filtered = horsMotif.filter((a) => okService(a) && okEquipe(a) && okMotif(a));
+  const parService = compter(horsMotif.filter((a) => okEquipe(a) && okContrat(a) && okMotif(a)), (a) => a.atelier_id ?? "");
+  const parEquipe = compter(horsMotif.filter((a) => okService(a) && okContrat(a) && okMotif(a)), (a) => a.equipe_id ?? "");
+  const parContrat = compter(horsMotif.filter((a) => okService(a) && okEquipe(a) && okMotif(a)), (a) => a.type_contrat ?? "");
+  const parMotif = compter(horsMotif.filter((a) => okService(a) && okEquipe(a) && okContrat(a)), (a) => a.motif_absence_id);
+  const filtered = horsMotif.filter((a) => okService(a) && okEquipe(a) && okContrat(a) && okMotif(a));
 
   const cellStyle: React.CSSProperties = { padding: "4px 6px", borderBottom: "1px solid #f1f5f9" };
 
@@ -508,6 +518,23 @@ export default function AbsencesEditor({
               {equipes.map((e) => (
                 <button key={e.id} type="button" className={fEquipe === e.id ? "seg active" : "seg"} onClick={() => setFEquipe(fEquipe === e.id ? "" : e.id)}>
                   {e.nom} <span style={{ opacity: 0.7 }}>({parEquipe.get(e.id) ?? 0})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Type de contrat (CDI, intérim…) : un clic, avec le nombre d'absences de chacun. */}
+        {contrats.length > 0 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <span className="muted" style={{ fontSize: 13, minWidth: 54 }}>Contrat</span>
+            <div className="segments" style={{ flexWrap: "wrap" }}>
+              <button type="button" className={fContrat === "" ? "seg active" : "seg"} onClick={() => setFContrat("")}>
+                Tous
+              </button>
+              {contrats.map((c) => (
+                <button key={c.code} type="button" className={fContrat === c.code ? "seg active" : "seg"} onClick={() => setFContrat(fContrat === c.code ? "" : c.code)}>
+                  {c.libelle} <span style={{ opacity: 0.7 }}>({parContrat.get(c.code) ?? 0})</span>
                 </button>
               ))}
             </div>

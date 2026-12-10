@@ -653,7 +653,6 @@ export default function PlanningGrid({
   openByIso = {},
   openAllByIso = {},
   motifs = [],
-  besoin = [],
   initial = {},
   matrice = {},
   habPoste = {},
@@ -677,7 +676,6 @@ export default function PlanningGrid({
   initialSearch,
   actions = null,
   gauche = null,
-  quartBandeau = null,
 }: {
   days: Jour[];
   weekBlocks?: WeekBlock[];
@@ -705,7 +703,6 @@ export default function PlanningGrid({
   // Ouverture des lignes de TOUS les ateliers (pour le panneau d'affectation).
   openAllByIso?: Record<string, string[]>;
   motifs?: Motif[];
-  besoin?: number[];
   initial?: Record<string, string>;
   matrice?: Record<string, number>;
   habPoste?: Record<string, string[]>; // poste -> habilitations exigees
@@ -738,9 +735,6 @@ export default function PlanningGrid({
   actions?: React.ReactNode;
   /** Rendu à GAUCHE de la recherche : bascule Par nom / Par poste. */
   gauche?: React.ReactNode;
-  /** Bandeau plein-largeur du quart courant, glissé sous la ligne de recherche
-   *  pour rappeler visuellement au manager quel quart il édite. */
-  quartBandeau?: React.ReactNode;
 }) {
   "use memo"; // React Compiler (mode opt-in, cf. next.config.ts)
   const [vals, setVals] = useState<Record<string, string>>(initial);
@@ -1505,7 +1499,6 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
     return () => document.removeEventListener("keydown", onKey);
   }, [selected, persById]);
 
-  const deltaColor = (d: number) => (d < 0 ? "var(--danger)" : d > 0 ? "#9a3412" : "var(--ok)");
   const isToday = (d: Jour) => d.iso === todayIso;
   // En-tetes figes : les lignes d'indicateurs (Besoin..Alertes) restent collees sous
   // les en-tetes de jours quand on descend. Offsets cumulables (a recalibrer si besoin).
@@ -1663,11 +1656,6 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
         )}
       </div>
 
-      {/* Bandeau plein-largeur du quart courant : rappel visuel pour éviter
-          les affectations au mauvais quart. Rendu SOUS la ligne recherche+actions,
-          au-dessus de la grille. */}
-      {quartBandeau}
-
       {/* Tableau 1 : en-tetes (dates) + bilan/alertes retractable (fixe) */}
       <div className="card" style={{ overflowX: "hidden", overflowY: "auto", scrollbarGutter: "stable", position: "relative", padding: "6px 12px" }}>
         {/* État d'enregistrement. ⚠️ z-index + fond : sans eux, ce repère (et
@@ -1785,33 +1773,9 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
         <tbody>
           {showInd && (
           <>
-          {(
-            [
-              ["Besoin", (i: number) => `${besoin[i] ?? 0}`, () => "var(--muted)"],
-              ["Présent", (i: number) => `${perDay[i].present}`, () => "var(--text)"],
-              [
-                "Delta",
-                (i: number) => {
-                  const d = perDay[i].present - (besoin[i] ?? 0);
-                  return d > 0 ? `+${d}` : `${d}`;
-                },
-                (i: number) => deltaColor(perDay[i].present - (besoin[i] ?? 0)),
-              ],
-            ] as [string, (i: number) => string, (i: number) => string][]
-          ).map(([label, get, color], rowIdx) => (
-            <tr key={label}>
-              <td style={indLeftStyle(rowIdx, "#f8fafc")}>{label}</td>
-              {days.map((d, i) => (
-                <td key={d.iso} style={{ ...indCellStyle(rowIdx, isToday(d) ? "#eef2ff" : "#f8fafc"), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: color(i), ...sep(d) }}>
-                  {get(i)}
-                </td>
-              ))}
-            </tr>
-          ))}
-
           {/* Bilans par categorie : presents / requis par jour (quart affiche) */}
           {CAT_BILANS.map((cat, j) => {
-            const rowIdx = 3 + j;
+            const rowIdx = j;
             return (
               <tr key={cat.key}>
                 <td style={{ ...indLeftStyle(rowIdx, "#f8fafc"), whiteSpace: "nowrap", fontWeight: 400 }}>{cat.label}</td>
@@ -1837,7 +1801,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
 
           {/* Poste au choix (menu déroulant), même lecture que les catégories. */}
           <tr>
-            <td style={{ ...indLeftStyle(6, "#f8fafc"), whiteSpace: "nowrap", fontWeight: 400, padding: "0 4px" }}>
+            <td style={{ ...indLeftStyle(3, "#f8fafc"), whiteSpace: "nowrap", fontWeight: 400, padding: "0 4px" }}>
               <select
                 id="bilan-poste"
                 value={posteLigne[bilanPoste] !== undefined ? bilanPoste : ""}
@@ -1865,7 +1829,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
               return (
                 <td
                   key={d.iso}
-                  style={{ ...indCellStyle(6, bg), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: manque ? "#7f1d1d" : "var(--text)", ...sep(d) }}
+                  style={{ ...indCellStyle(3, bg), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: manque ? "#7f1d1d" : "var(--text)", ...sep(d) }}
                   title={actif ? `${posteLabel[bilanPoste]} : ${pres} présents / ${req} requis` : "Choisissez un poste dans la liste"}
                 >
                   {actif ? (
@@ -1883,7 +1847,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
 
           {/* Ligne d'alertes : puces cliquables (hors-competence / sur-effectif) */}
           <tr>
-            <td style={indLeftStyle(7, "#f8fafc")}>Alertes</td>
+            <td style={indLeftStyle(4, "#f8fafc")}>Alertes</td>
             {days.map((d, i) => {
               const hc = perDay[i].alerts;
               const ov = perDay[i].overCount;
@@ -1892,7 +1856,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
               const hcOn = highlight?.iso === d.iso && highlight.type === "hc";
               const ovOn = highlight?.iso === d.iso && highlight.type === "over";
               return (
-                <td key={d.iso} style={{ ...indCellStyle(7, isToday(d) ? "#eef2ff" : "#f8fafc"), textAlign: "center", padding: "2px 2px", ...sep(d) }}>
+                <td key={d.iso} style={{ ...indCellStyle(4, isToday(d) ? "#eef2ff" : "#f8fafc"), textAlign: "center", padding: "2px 2px", ...sep(d) }}>
                   {hc > 0 && (
                     <button
                       type="button"

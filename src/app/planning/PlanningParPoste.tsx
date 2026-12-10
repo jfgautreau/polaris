@@ -119,7 +119,6 @@ export default function PlanningParPoste({
   weekNav,
   actions,
   gauche,
-  quartBandeau,
 }: {
   days: Jour[];
   weekBlocks: WeekBlock[];
@@ -156,7 +155,6 @@ export default function PlanningParPoste({
   actions?: React.ReactNode;
   /** Rendu à gauche de la recherche : bascule Par nom / Par poste. */
   gauche?: React.ReactNode;
-  quartBandeau?: React.ReactNode;
 }) {
   "use memo"; // React Compiler (mode opt-in, cf. next.config.ts)
   const [vals, setVals] = useState(valsInitiales);
@@ -742,7 +740,6 @@ export default function PlanningParPoste({
         />
         {actions && <div className={s.actions}>{actions}</div>}
       </div>
-      {quartBandeau}
 
       <div className={`card ${s.carte}${occupe ? ` ${s.occupe}` : ""}`} onScroll={() => setMenu(null)}>
         <table className={s.grille}>
