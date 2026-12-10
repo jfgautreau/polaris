@@ -22,19 +22,26 @@ export default function SelectionServices({
   consigne = "Cochez les services à imprimer (A3 portrait, une page par section de chaque service).",
   titreDate = "La semaine de cette date, du lundi au vendredi (+ samedi / dimanche s'ils portent une affectation)",
   aujourdhui,
+  cochesInit = [],
+  dateInit,
 }: {
   ateliers: { id: string; nom: string }[];
   // Date du jour (aaaa-mm-jj, fuseau du site) : valeur initiale de la date de
   // référence (2026-12-10), calculée côté serveur pour éviter un écart d'hydratation.
   aujourdhui: string;
+  // Préselection venue du bouton TV du Planning (`preselectionAffichage`) :
+  // services du filtre Service et date dans la semaine regardée. Absente = rien
+  // de coché, date du jour.
+  cochesInit?: string[];
+  dateInit?: string;
   retour?: string;
   cible?: string;
   ecranTv?: boolean;
   consigne?: string;
   titreDate?: string;
 }) {
-  const [coches, setCoches] = useState<string[]>([]);
-  const [date, setDate] = useState(aujourdhui);
+  const [coches, setCoches] = useState<string[]>(cochesInit);
+  const [date, setDate] = useState(dateInit || aujourdhui);
   const tous = coches.length === ateliers.length && ateliers.length > 0;
 
   const basculer = (id: string) =>

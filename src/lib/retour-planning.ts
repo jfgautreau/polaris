@@ -8,6 +8,7 @@
 // 2026-12-10) : bornées par élément (lireListe : 20 valeurs de 100 caractères au
 // plus), jamais coupées au milieu d'un identifiant.
 import { ecrireListe, lireListe } from "@/lib/planning-filtres";
+import { jourDansSemaine } from "@/lib/navigation-filtres";
 
 const CLES = ["semaine", "atelier", "quart", "equipe", "vue", "search", "cond", "par", "interim", "pend", "mgr"] as const;
 const LISTES = new Set<string>(["atelier", "equipe"]);
@@ -41,4 +42,24 @@ export function avecRetour(chemin: string, filtres: string): string {
   const p = paramRetour(filtres);
   if (!p) return chemin;
   return `${chemin}${chemin.includes("?") ? "&" : "?"}${p}`;
+}
+
+/**
+ * Préselection de l'Affichage ouvert depuis le bouton TV du Planning : services
+ * cochés = ceux du filtre Service du Planning qui existent (ordre de la liste
+ * `ateliersIds`) ; date de référence = aujourd'hui si la semaine regardée au
+ * Planning le contient, sinon son lundi. Sans retour (ou sans semaine) : aucun
+ * service coché, date du jour.
+ */
+export function preselectionAffichage(
+  filtres: string,
+  ateliersIds: readonly string[],
+  aujourdhui: string,
+): { coches: string[]; date: string } {
+  if (!filtres) return { coches: [], date: aujourdhui };
+  const recu = new URLSearchParams(filtres);
+  const voulus = new Set(lireListe(recu.get("atelier")));
+  const coches = ateliersIds.filter((id) => voulus.has(id));
+  const date = jourDansSemaine(recu.get("semaine") ?? "", aujourdhui) || aujourdhui;
+  return { coches, date };
 }

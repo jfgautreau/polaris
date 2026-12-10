@@ -5,7 +5,7 @@ import PageTitle from "@/components/PageTitle";
 import PrintButton from "@/components/PrintButton";
 import { requireModule, canRead } from "@/lib/permissions";
 import { getModulesMasquesC } from "@/lib/site-modules";
-import { getSeuilCompetentC, getAteliersC, getQuartsC } from "@/lib/refdata";
+import { getSeuilCompetentC, getAteliersC, getQuartsC, getEquipesC } from "@/lib/refdata";
 import { RAPPORTS_BILAN } from "@/lib/bilans-rapports";
 import { fetchAll } from "@/lib/fetch-all";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
@@ -29,22 +29,33 @@ const fmtDate = (d: string | null) => (d ? d.split("-").reverse().join("/") : "�
 export default async function CockpitPage({
   searchParams,
 }: {
-  searchParams: Promise<{ atelier?: string; quart?: string }>;
+  searchParams: Promise<{ atelier?: string; quart?: string; equipe?: string }>;
 }) {
   const { profile, perms } = await requireModule("bilans", "read");
 
   // Filtres REPRIS de l'écran d'où l'on vient (report contextuel du menu, cf.
-  // MainNav) : service + quart, transmis aux rapports détaillés. Le Cockpit
-  // lui-même n'est pas filtré. Bandeau explicite + lien pour ne pas les
-  // appliquer : un rapport doit s'ouvrir sur un périmètre que l'on a vu.
+  // MainNav, ou retour depuis un rapport) : service + quart, transmis aux
+  // rapports détaillés ; équipe, transmise aux seuls rapports qui la lisent
+  // (`equipe` de RAPPORTS_BILAN). Le Cockpit lui-même n'est pas filtré.
+  // Bandeau explicite + lien pour ne pas les appliquer : un rapport doit
+  // s'ouvrir sur un périmètre que l'on a vu.
   const sp = await searchParams;
-  const [ateliersRef, quartsRef] = await Promise.all([getAteliersC(), getQuartsC()]);
+  const [ateliersRef, quartsRef, equipesRef] = await Promise.all([getAteliersC(), getQuartsC(), getEquipesC()]);
   const atelierRepris = ateliersRef.find((a) => a.id === sp.atelier);
   const quartRepris = quartsRef.find((q) => q.code === sp.quart);
+  const equipeReprise = sp.equipe ? equipesRef.find((e) => e.id === sp.equipe) : undefined;
   const qsRepris = new URLSearchParams();
   if (atelierRepris) qsRepris.set("atelier", atelierRepris.id);
   if (quartRepris) qsRepris.set("quart", quartRepris.code);
   const suffixe = qsRepris.toString() ? `?${qsRepris.toString()}` : "";
+  const qsAvecEquipe = new URLSearchParams(qsRepris);
+  if (equipeReprise) qsAvecEquipe.set("equipe", equipeReprise.id);
+  const suffixeEquipe = qsAvecEquipe.toString() ? `?${qsAvecEquipe.toString()}` : "";
+  const filtresRepris = [
+    atelierRepris && `Service ${atelierRepris.nom}`,
+    quartRepris && `Quart ${quartRepris.libelle}`,
+    equipeReprise && `Équipe ${equipeReprise.nom}`,
+  ].filter((x): x is string => !!x);
 
   const today = new Date();
   const todayIso = isoDate(today);
@@ -130,7 +141,7 @@ export default async function CockpitPage({
   // Un rapport à droit dédié (GPEC) n’apparaît qu’à qui peut l’ouvrir : les autres
   // gardes (bilans, matrice, habilitations) gardent leur comportement historique.
   const categories = RAPPORTS_BILAN.filter((r) => !masques.has(r.key) && (r.garde !== "gpec" || canRead(perms, r.garde))).map((r) => ({
-    href: r.href + suffixe,
+    href: r.href + (r.equipe ? suffixeEquipe : suffixe),
     ic: r.ic,
     t: r.t,
     d: r.d,
@@ -244,16 +255,20 @@ export default async function CockpitPage({
         {/* Navigation par categorie */}
         <div className="report-section">
           <h2>Rapports détaillés</h2>
-          {suffixe && (
+          {filtresRepris.length > 0 && (
             <div
               className="noprint"
               style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "0 0 12px", padding: "8px 12px", borderRadius: 8, background: "#fff7ed", border: "1px solid #fdba74", fontSize: 13 }}
             >
               <span>
                 Filtres repris :{" "}
-                {atelierRepris && <strong>Service {atelierRepris.nom}</strong>}
-                {atelierRepris && quartRepris && " · "}
-                {quartRepris && <strong>Quart {quartRepris.libelle}</strong>}
+                {filtresRepris.map((f, i) => (
+                  <span key={f}>
+                    {i > 0 && " · "}
+                    <strong>{f}</strong>
+                  </span>
+                ))}
+                {equipeReprise && <span className="muted"> (équipe : rapports qui la proposent)</span>}
                 {" "}— appliqués à l&apos;ouverture des rapports.
               </span>
               <Link href="/bilans" prefetch={false} style={{ marginLeft: "auto", fontWeight: 600 }}>

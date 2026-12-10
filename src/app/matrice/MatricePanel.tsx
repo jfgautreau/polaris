@@ -8,6 +8,7 @@ import CompteurResultats from "@/components/CompteurResultats";
 import SlideSwitch from "@/components/SlideSwitch";
 import PageTitle from "@/components/PageTitle";
 import Link from "next/link";
+import { lienAvec } from "@/lib/navigation-filtres";
 import MatrixGrid from "./MatrixGrid";
 import LegendeModal from "./LegendeModal";
 
@@ -98,7 +99,7 @@ export default function MatricePanel({
             <button type="button" className="btn-sm btn-ghost" style={{ width: "auto", margin: 0 }} onClick={() => setShowLegende(true)}>
               📖 Légende
             </button>
-            <Link href="/matrice/bilan" className="navlink" prefetch={false}>
+            <Link href={lienAvec("/matrice/bilan", { atelier, equipe })} className="navlink" prefetch={false}>
               Voir le bilan &rarr;
             </Link>
           </span>

@@ -4,7 +4,7 @@ import { getCurrentSite } from "@/lib/current-site";
 import { getNomApplication } from "@/lib/nom-application-server";
 import Link from "next/link";
 import SelectionServices from "./SelectionServices";
-import { filtresRetour, lienPlanning } from "@/lib/retour-planning";
+import { filtresRetour, lienPlanning, preselectionAffichage } from "@/lib/retour-planning";
 import { aujourdhuiDans } from "@/lib/affichage-semaine";
 
 // Index des affichages couloir. Reserve aux droits "affichage". Deux usages :
@@ -31,6 +31,9 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
   const ateliers = data ?? [];
   // Date de référence préremplie avec aujourd'hui (fuseau du site).
   const aujourdhui = aujourdhuiDans(site.fuseau);
+  // Ouvert depuis le bouton TV du Planning : services de son filtre cochés, date
+  // de référence dans la semaine qu'il montrait (sinon : rien de coché, aujourd'hui).
+  const pre = preselectionAffichage(retour, ateliers.map((a) => a.id), aujourdhui);
 
   return (
     <div className="container">
@@ -60,7 +63,7 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
       </div>
       <p className="muted">Cochez les services à imprimer ensemble, ou ouvrez l&apos;écran TV d&apos;un service. Affichée : la semaine de la date de référence, lundi → vendredi, + samedi / dimanche s&apos;ils portent une affectation.</p>
       <div className="card">
-        <SelectionServices ateliers={ateliers} retour={retour} aujourdhui={aujourdhui} />
+        <SelectionServices ateliers={ateliers} retour={retour} aujourdhui={aujourdhui} cochesInit={pre.coches} dateInit={pre.date} />
       </div>
 
       {/* Affichage par poste (2026-12-04) : la vue Par poste du Planning, imprimée
@@ -72,6 +75,8 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
           ateliers={ateliers}
           retour={retour}
           aujourdhui={aujourdhui}
+          cochesInit={pre.coches}
+          dateInit={pre.date}
           cible="/affichage/par-poste"
           ecranTv={false}
           consigne="Cochez les services à imprimer (A4 paysage, une page par quart de chaque service)."

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { lienCockpit } from "@/lib/navigation-filtres";
 
 // Actions communes a tous les rapports : retour au cockpit et impression.
 // Deux boutons de meme gabarit, masques a l'impression.
@@ -31,11 +33,14 @@ const boite: React.CSSProperties = {
 // téléchargé, cf. BoutonsExport) à la place de celui-ci, qui ouvre le dialogue
 // d'impression ; l'imprimante reste.
 export default function ReportActions({ children, showPrint = true, showPdf = true }: { children?: React.ReactNode; showPrint?: boolean; showPdf?: boolean }) {
+  // Retour au Cockpit avec le service, le quart et l'équipe du rapport (repris
+  // par le Cockpit, qui les retransmet à l'ouverture des rapports).
+  const sp = useSearchParams();
   return (
     <div className="noprint" style={{ display: "flex", alignItems: "center", gap: 8 }}>
       {children}
 
-      <Link href="/bilans" style={boite} title="Revenir au cockpit des rapports">
+      <Link href={lienCockpit(sp)} prefetch={false} style={boite} title="Revenir au cockpit des rapports">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 10.5 12 3l9 7.5" />
           <path d="M5 9.5V21h14V9.5" />

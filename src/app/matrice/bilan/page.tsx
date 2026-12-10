@@ -6,6 +6,7 @@ import AppHeader from "@/components/AppHeader";
 import { requireModule } from "@/lib/permissions";
 import { fetchAll } from "@/lib/fetch-all";
 import { getNbNiveauxC } from "@/lib/refdata";
+import { lienAvec } from "@/lib/navigation-filtres";
 
 type Atelier = { id: string; nom: string };
 type Ligne = { id: string; nom: string; atelier_id: string };
@@ -88,7 +89,7 @@ export default async function BilanPage({
       <div className="container" style={{ maxWidth: 1500 }}>
         <div className="toolbar">
           <h1 style={{ margin: 0 }}>Bilan polyvalence</h1>
-          <Link href="/matrice" className="navlink">
+          <Link href={lienAvec("/matrice", { atelier: sp.atelier, equipe: sp.equipe })} className="navlink" prefetch={false}>
             &larr; Saisie matrice
           </Link>
         </div>

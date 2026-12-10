@@ -3,6 +3,7 @@ import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
 import { requireModule } from "@/lib/permissions";
 import HoraireExceptionsEditor from "./HoraireExceptionsEditor";
+import { filtresRetour, lienPlanning } from "@/lib/retour-planning";
 
 type Personne = { id: string; nom: string; prenom: string };
 type ExcRow = {
@@ -14,8 +15,18 @@ type ExcRow = {
   personne: { nom: string; prenom: string } | null;
 };
 
-export default async function HorairesSpecifiquesPage() {
+export default async function HorairesSpecifiquesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { profile } = await requireModule("planning", "read");
+  // « ← Planning » reprend les filtres du Planning présents dans l'URL (mêmes
+  // clés, bornées, que le retour depuis l'Affichage) ; sinon Planning nu.
+  const sp = await searchParams;
+  const brut = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) if (typeof v === "string") brut.set(k, v);
+  const retourPlanning = lienPlanning(filtresRetour(brut.toString()));
 
   const supabase = await getServerClient();
   const [{ data: persData }, { data: excData }] = await Promise.all([
@@ -48,7 +59,7 @@ export default async function HorairesSpecifiquesPage() {
       <div className="container" style={{ maxWidth: 1000 }}>
         <div className="toolbar" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <h1 style={{ margin: 0 }}>Horaires spécifiques</h1>
-          <Link href="/planning" className="navlink">&larr; Planning</Link>
+          <Link href={retourPlanning} className="navlink" prefetch={false}>&larr; Planning</Link>
         </div>
         <p className="muted" style={{ marginBottom: 16 }}>
           Horaire ponctuel d&apos;une personne pour une date donnée. Il <strong>surcharge</strong>

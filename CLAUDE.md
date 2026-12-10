@@ -304,8 +304,12 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   (`<InfoBulle>`, `openPop` / `popStyle` d'`AbsencesModal`).
 - **Filtres** : `.filterrow` + segments, navigation en `useTransition`, portés par l'URL
   (recherche débouncée). **Report entre écrans** par le menu (`src/components/MainNav.tsx`,
-  table `ECRANS`) : recherche, équipe (deux dialectes traduits), service (`service` au
-  Personnel, `atelier` ailleurs), quart. **Mémoire de session** (cookies,
+  table `ECRANS` et logique pure testée dans `src/lib/navigation-filtres.ts`, 2026-12-10) : recherche, équipe (deux dialectes
+  traduits), service (`service` au Personnel, `atelier` ailleurs ; multi-sélection → première valeur), quart, et **jour**
+  (Planning `semaine` = lundi, Placement `date` = aujourd'hui si dans la semaine sinon lundi, Ordonnancement `debut`).
+  Absences, Visites, Ordonnancement et Bilans (équipe → rapports `equipe: true` de `bilans-rapports.ts`) y figurent ;
+  le quart du cookie ne va au Cockpit que si l'écran source porte un quart ; retour au Cockpit avec les filtres du rapport.
+  L'Affichage ouvert depuis le bouton TV du Planning pré-coche ses services et sa semaine (`preselectionAffichage`). **Mémoire de session** (cookies,
   `src/lib/filtres-session.ts`) : dernier quart, dernier plan de Placement — toujours
   revalidés contre le site. Bilans : le Cockpit transmet service + quart avec un bandeau
   « Filtres repris ».
@@ -565,8 +569,13 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   visite de mi-carrière. Paramétrage (`/admin/visites-param`, droit `visites_param`) :
   régimes, déclencheurs (quarts / postes / habilitations / motifs), catalogue, alertes —
   **séparé de Param. RH**, ce sont deux métiers.
+- **Formation sur poste** (« Formation atelier », 0100, 2026-12-10, règles pures `src/lib/formation-poste.ts`) : pour un motif
+  coché, la pendule du Planning propose le poste (`horaire_exception.poste_id`, posé par le serveur seulement les jours à motif
+  « formation sur poste », sinon null). La personne apparaît dans la tuile du poste au Placement (pointillés, « form. », PDF
+  « (formation) ») et sur sa ligne de l'Affichage par poste, **jamais comptée** (effectif, surnombre, ligne qui tourne). Quart :
+  celui de son équipe s'il est dans le cycle du poste, sinon tous les quarts où le poste tourne.
 - **Param. RH** (`/admin/motifs`, droit `motifs`) : motifs (code GT, planifié ou non, affiché sur le « PDF pour Affich. »,
-  « Motif masqué » sur l'Affichage, 0098), agences, accueils des nouveaux (0096), nom du fichier Excel intérim (`parametre_rh`, 0093), types de contrat (`avec_agence`), fenêtre d'affichage TV. L'import des absences du logiciel RH a été **retiré**
+  « Motif masqué » sur l'Affichage, 0098), agences, accueils des nouveaux (0096), nom du fichier Excel intérim (`parametre_rh`, 0093), types de contrat (`avec_agence`), case **« Formation sur poste »** (0100). La fenêtre d'affichage TV a été retirée le 2026-12-10 (table `parametre_affichage` restée en base, encore écrite à la création d'un site — sans effet). L'import des absences du logiciel RH a été **retiré**
   le 2026-11-05 (écran, route, règles ; la table `import_absence_personne` reste en base, inutilisée).
 - **Journal** (`src/app/journal/`, droit `journal`, règles pures `src/lib/journal.ts`) : lu en
   service_role borné au site (la matrice décide, pas la RLS d'audit_log à rôles en dur) ;
