@@ -1033,3 +1033,22 @@ Vercel non concerné.
 `npm pack @next/swc-wasm-nodejs@<version>`, renommer `next-swc-wasm-nodejs-<v>.tgz` en
 `swc-wasm-nodejs-<v>.tgz`, supprimer `node_modules/next/wasm`, relancer le build. Ne jamais
 contourner le blocage Windows lui-même.
+
+## L69 — Un message d'état en `position: absolute` disparaît sous les en-têtes figés
+**Contexte** : 2026-12-10, Planning. « Pour la coupure de 11 h, il n'y a pas de message
+d'erreur » : le serveur renvoyait bien un 422 expliqué et l'écran appelait `annoncer()`, mais le
+texte était posé en absolu, sans z-index ni fond, dans la carte d'en-tête — sous les en-têtes
+sticky de la grille (z-index 20-25, fond opaque). Même sort pour « Enregistré » / « Échec ».
+**Règle** : un compte rendu d'écriture (succès, refus) s'affiche dans une couche FIXE au-dessus
+de tout (bandeau bas d'écran, z-index ≥ 100, fond opaque) ou dans la modale ouverte — jamais
+dans un conteneur qu'une grille à en-têtes figés peut recouvrir. Devant un « refus silencieux »,
+vérifier d'abord la réponse réseau : si le message existe, le problème est d'affichage.
+
+## L70 — Compléter une fiche avant de supprimer son doublon : collision d'unicité
+**Contexte** : 2026-12-10, fusion de fiches → « Cette valeur existe déjà ». `fusionner_personnes`
+recopiait le matricule du doublon sur la fiche gardée puis supprimait le doublon : pendant
+l'instant où les deux portaient le même matricule, l'index `(site_id, matricule)` refusait, et
+toute la transaction était annulée.
+**Règle** : dans une fusion, les colonnes sous contrainte d'unicité ne se copient qu'APRÈS la
+suppression (ou le vidage) de la ligne qui les porte. Lister les index uniques de la table avant
+d'écrire un « compléter les champs vides ».

@@ -668,8 +668,12 @@
             côté indique combien de lignes sont affichées sur combien.</li>
           <li><strong>Les filtres</strong> (service, équipe, statut…) sont des boutons segmentés. Ils sont
             gardés dans l'adresse de la page : un rafraîchissement (F5) ne les perd pas, et un lien copié
-            rouvre la même vue. Ils <strong>vous suivent</strong> quand vous passez du Planning au Personnel,
-            à la Matrice ou aux Habilitations par le menu.</li>
+            rouvre la même vue. Ils <strong>vous suivent</strong> quand vous changez d'écran par le menu (Planning, Placement, Personnel,
+            Matrice, Habilitations, Absences, Visites, Ordonnancement, Bilans) : recherche, service, équipe, quart, et la
+            semaine entre Planning, Placement et Ordonnancement. Un écran qui n'accepte qu'un service reçoit le premier
+            de votre sélection.</li>
+          <li><strong>Les champs date</strong> : un clic n'importe où dans le champ ouvre le calendrier. Pour taper la date
+            au clavier, appuyez d'abord sur Échap (ou arrivez sur le champ avec la touche Tab).</li>
           <li><strong>Consultation seule.</strong> Sur un écran où vous n'avez que le droit de lecture, les
             champs sont grisés et un bandeau 👁 « Consultation seule » le rappelle : impossible de faire
             une erreur de manipulation.</li>
@@ -929,8 +933,10 @@
           <ul class="annot2">
             <li><strong>＋ Ajouter</strong>, sous le titre, ouvre la fiche de création ; à côté de la recherche, le nombre de personnes affichées sur le total.</li>
             <li><strong>Imprimante</strong>, sous « Ajouter » : imprime le tableau tel qu'il est filtré (A4 paysage), en petit et sans texte coupé, avec les filtres et la date d'édition en tête ; l'en-tête des colonnes se répète à chaque page.</li>
+            <li><strong>Excel</strong>, juste à côté de l'imprimante : télécharge le même tableau (mêmes lignes, mêmes colonnes, même ordre) en fichier Excel daté.</li>
+            <li><strong>Les en-têtes de colonne</strong> trient le tableau : un clic trie dans l'ordre croissant (▲), un second dans l'ordre décroissant (▼). Les cases vides vont toujours en fin de liste. Le tri vaut aussi pour l'impression et l'Excel.</li>
             <li><strong>Les filtres</strong> : Statut (Tous, À venir, Actif, Parti), Fiche (Toutes, ⚠ Incomplètes), Contrat, puis Service et Équipe.</li>
-            <li><strong>Contrat et Statut</strong> sont des résultats : un clic ouvre le <strong>Cycle de vie</strong>, où l'on gère les contrats.</li>
+            <li><strong>Contrat et Statut</strong> sont des résultats : un clic ouvre l'<strong>Historique</strong>, où l'on gère les contrats.</li>
             <li><strong>Abs.</strong> ouvre les absences de la personne ; <strong>TP</strong> son temps partiel (« TP » coloré = un temps partiel est réglé).</li>
             <li><strong>L'engrenage</strong> ouvre la fiche (commentaire, poste fixe, RGPD) ; la case à cocher sert à fusionner deux fiches.</li>
           </ul>
@@ -946,7 +952,7 @@
           <table class="data">
             <thead><tr><th style="width:130px">Colonne</th><th>Contenu</th></tr></thead>
             <tbody>
-              <tr><td><strong>Contrat</strong></td><td>Le type du contrat le plus récent. Clic : Cycle de vie.</td></tr>
+              <tr><td><strong>Contrat</strong></td><td>Le type du contrat le plus récent. Clic : Historique.</td></tr>
               <tr><td><strong>Matricule, Badge</strong></td><td>Identifiants RH et de badgeuse ; la recherche les trouve.</td></tr>
               <tr><td><strong>Nom, Prénom, H/F</strong></td><td>Identité.</td></tr>
               <tr><td><strong>Équipe</strong></td><td>L'équipe habituelle (sa couleur). Une personne peut être placée ailleurs ponctuellement : c'est seulement le réglage par défaut des filtres.</td></tr>
@@ -956,7 +962,7 @@
               <tr><td><strong>⚠ 18m</strong></td><td>Pour un intérimaire actif : la date des 18 mois (livret + 18 mois). <span style="background:#fef08a;color:#854d0e;padding:0 4px;border-radius:3px">Jaune</span> entre 3 et 5 mois d'ancienneté, <span style="background:#fed7aa;color:#7c2d12;padding:0 4px;border-radius:3px">orange</span> à partir de 17 mois, <span style="background:#fecaca;color:#7f1d1d;padding:0 4px;border-radius:3px">rouge</span> au-delà de 18 mois. Le calcul part du livret, sans tenir compte des interruptions : le détail des contrats reste géré dans le logiciel RH.</td></tr>
               <tr><td><strong>Point.</strong></td><td>La pointure, pour préparer les accueils (bottes, EPI).</td></tr>
               <tr><td><strong>TP</strong></td><td>Le temps partiel (voir plus bas). « TP » coloré = un temps partiel est réglé.</td></tr>
-              <tr><td><strong>Statut</strong></td><td>À venir, Actif ou Parti, calculé à partir des contrats. Clic : Cycle de vie.</td></tr>
+              <tr><td><strong>Statut</strong></td><td>À venir, Actif ou Parti, calculé à partir des contrats. Clic : Historique.</td></tr>
               <tr><td><strong>Commentaire</strong></td><td>Une note libre visible de ceux qui consultent le Personnel (ex. « à reprendre en priorité », « ne pas reprendre »). <strong>Jamais d'information médicale</strong> ni de donnée sensible.</td></tr>
             </tbody>
           </table>
@@ -973,8 +979,11 @@
             pointure.</li>
           <li>La date d'arrivée peut être dans le futur : la personne reste <strong>« À venir »</strong> jusqu'au jour J
             et ne peut pas être placée avant.</li>
-          <li><strong>＋ Créer</strong>. La nouvelle fiche apparaît surlignée en vert, à sa place alphabétique ; si un
-            filtre la masquait, les filtres sont levés.</li>
+          <li><strong>＋ Créer</strong>. Le bouton affiche « Création… » le temps de l'enregistrement (un second clic
+            ne crée pas de doublon). La nouvelle fiche apparaît surlignée en vert, à sa place dans le tri ; si un
+            filtre la masquait, les filtres sont levés, et un message vert « ✓ Fiche créée » le confirme.</li>
+          <li>Si la création est refusée (par exemple un matricule déjà porté par une autre fiche, même partie),
+            le message s'affiche <strong>dans la fenêtre</strong>, qui reste ouverte : corrigez et recommencez.</li>
           <li>Si un homonyme existe déjà, Polaris le signale (<strong>⚠ Doublon possible</strong>) et recommande de
             <strong>réactiver l'ancienne fiche</strong> plutôt que d'en créer une seconde, pour garder son
             historique.</li>
@@ -985,13 +994,13 @@
           compteur « ⚠ N à compléter » en haut à droite y mène directement.
         </p>
 
-        <h3>Le cycle de vie : contrats, arrivée, départ</h3>
+        <h3>L'historique : contrats, arrivée, départ</h3>
         <figure class="shot">
-          <a href="guide/personnel-cycle.jpg" target="_blank" rel="noopener" title="Ouvrir la capture en taille réelle"><img src="guide/personnel-cycle.jpg" alt="Fenêtre Cycle de vie" loading="lazy"></a>
-          <figcaption>Le Cycle de vie d'une personne : arrivée et départ prévu (déduits), « + Ajouter une période », et la liste des contrats (type, agence, début, fin, motifs, commentaire).</figcaption>
+          <a href="guide/personnel-cycle.jpg" target="_blank" rel="noopener" title="Ouvrir la capture en taille réelle"><img src="guide/personnel-cycle.jpg" alt="Fenêtre Historique" loading="lazy"></a>
+          <figcaption>L'Historique d'une personne (la capture porte encore l'ancien titre « Cycle de vie ») : arrivée et départ prévu (déduits), « + Ajouter une période », et la liste des contrats (type, agence, début, fin, motifs, commentaire).</figcaption>
         </figure>
         <p>
-          Un clic sur le Contrat ou le Statut ouvre le <strong>Cycle de vie</strong> : la liste des périodes de contrat
+          Un clic sur le Contrat ou le Statut ouvre l'<strong>Historique</strong> : la liste des périodes de contrat
           (type, agence, dates de début et de fin, motifs). L'arrivée et le départ en sont <strong>déduits</strong> :
           l'arrivée est le début du premier contrat, le départ la fin du dernier quand tous sont fermés.
         </p>
@@ -999,7 +1008,7 @@
           <li><strong>Contrat sans date de fin</strong> = en cours, ou renouvelé régulièrement.</li>
           <li><strong>Intérimaire qui revient</strong> (vacances d'été, de Noël…) : ajoutez une nouvelle période sur la même
             fiche. Entre deux périodes, la personne est « hors effectif » : rien ne peut lui être posé, et le
-            Cycle de vie signale le <strong>trou de contrat</strong>.</li>
+            l'Historique signale le <strong>trou de contrat</strong>.</li>
           <li><strong>Départ prévu</strong> (fin de mission, retraite…) : saisissez la date de fin du dernier contrat. La
             personne passe « Partie » le lendemain, sort du planning, des compétences comptées et des bilans à
             partir de cette date, et son poste fixe est libéré.</li>
@@ -1039,6 +1048,7 @@
         <p>
           Si une même personne a deux fiches, cochez les deux (case en bout de ligne), puis
           <strong>🔗 Fusionner</strong> : choisissez la fiche à garder ; l'autre lui transmet son historique et disparaît.
+          Les champs vides de la fiche gardée (matricule, badge, livret…) sont complétés par ceux de l'autre.
         </p>
       </section>
 
@@ -1357,8 +1367,8 @@
           <a href="guide/planning.jpg" target="_blank" rel="noopener" title="Ouvrir la capture en taille réelle"><img src="guide/planning.jpg" alt="Écran Planning, vue Par nom" loading="lazy"></a>
           <ul class="annot2">
             <li><strong>Se déplacer dans le temps</strong>, en haut à gauche : l'année, le mois, la semaine (S40, S41…). <strong>‹ Aujourd'hui ›</strong>, à gauche de la grille, avance ou recule d'une semaine et ramène à la semaine en cours (bleue).</li>
-            <li><strong>Quart, Service, Équipe</strong>, en haut à droite. En équipe <strong>Auto</strong>, on voit les équipes de ce quart cette semaine <em>et</em> toute personne réellement placée sur ce quart. Le filtre <strong>Service</strong> montre les personnes du service (fiche Personnel) <em>et</em> celles d'un autre service affectées sur un poste de ce service, sur ce quart et ces semaines. <strong>Suivre le quart / Suivre l'équipe</strong> s'active quand une équipe tournante est choisie.</li>
-            <li><strong>Par nom / Par poste</strong>, la recherche, puis les raccourcis : écran TV, filtres Conducteurs, Intérim et Pendules.</li>
+            <li><strong>Quart, Service, Équipe</strong>, en haut à droite. En équipe <strong>Auto</strong>, on voit les équipes de ce quart cette semaine <em>et</em> toute personne réellement placée sur ce quart. Le filtre <strong>Service</strong> montre les personnes du service (fiche Personnel) <em>et</em> celles d'un autre service affectées sur un poste de ce service, sur ce quart et ces semaines. <strong>Ctrl+clic</strong> sur un service ou une équipe l'ajoute à la sélection (ou l'en retire) : par exemple Fab + MP ; un clic simple revient à un seul choix. <strong>Suivre le quart / Suivre l'équipe</strong> s'active quand une seule équipe tournante est choisie.</li>
+            <li><strong>Par nom / Par poste</strong>, la recherche, puis les raccourcis : écran TV, filtres Conducteurs, Managers, Intérim et Pendules.</li>
             <li>Le bandeau « <strong>Vous éditez le quart MATIN</strong> », puis en tête de chaque semaine le quart (en couleur) et le bouton <strong>TP + pré-affectation</strong>.</li>
             <li><strong>+ Bilan</strong> déplie les lignes de besoin et d'alertes. Au pied de la grille, un rappel des couleurs et des gestes.</li>
           </ul>
@@ -1381,7 +1391,8 @@
               <tr><td>« → Après-midi »</td><td>La personne est déjà placée sur <strong>un autre quart</strong> ce jour-là (l'info-bulle donne le poste).</td></tr>
               <tr><td>🕐</td><td>Un <strong>horaire spécifique</strong> ou un commentaire est posé ce jour-là.</td></tr>
               <tr><td>fond bleuté</td><td>Aujourd'hui.</td></tr>
-              <tr><td>nom en jaune</td><td>Intérimaire.</td></tr>
+              <tr><td><span style="background:#fef08a;padding:1px 6px;border-radius:4px">nom en jaune</span> / <span style="background:#cbd5e1;padding:1px 6px;border-radius:4px">nom en gris</span></td><td>Intérimaire : <strong>jaune pour un homme, gris pour une femme</strong> (jaune si H/F n'est pas renseigné dans Personnel). Cette distinction n'existe qu'au Planning, pour construire les équipes ; partout ailleurs (Placement, PDF, TV) l'intérim reste en jaune.</td></tr>
+              <tr><td>« → L3 » en petit</td><td>Une <strong>formation sur poste</strong> : la personne est en formation sur ce poste ce jour-là (voir la pendule ci-dessous).</td></tr>
             </tbody>
           </table>
         </div>
@@ -1411,6 +1422,25 @@
           <li><strong>La pendule 🕐</strong> d'une case affectée ouvre l'horaire spécifique du jour (début, fin, commentaire),
             avec l'horaire par défaut en rappel. Sa flèche » recopie l'horaire sur les mêmes jours que la recopie
             de la case.</li>
+          <li><strong>Formation sur poste</strong> : pour un motif coché « Formation sur poste » dans Param. RH (par exemple
+            « Formation atelier »), la pendule s'ouvre au choix du motif et propose en plus le <strong>poste de la
+            formation</strong> (postes ouverts ce jour, par service et ligne). La personne apparaît alors dans la tuile de
+            ce poste au Placement et sur sa ligne de l'Affichage par poste, marquée « formation », <strong>sans compter</strong>
+            dans l'effectif du poste. Sa flèche » recopie aussi le poste sur les jours de formation.</li>
+        </ul>
+
+        <h3>Coupure de 11 h refusée</h3>
+        <p>
+          Si une affectation (saisie ou glisser-déposer) laisse moins de 11 h de repos avec la veille ou le lendemain,
+          elle est refusée, et une fenêtre <strong>« Coupure de 11 h non respectée »</strong> explique pourquoi, par exemple :
+          « Paul finit à 21:00 mardi, ne peut pas commencer à 05:00 mercredi : 8 h de repos au lieu de 11 h ».
+        </p>
+        <ul>
+          <li>La fenêtre propose l'<strong>horaire</strong> de la journée (début, fin), prérempli : modifiez-le.</li>
+          <li><strong>Enregistrer l'horaire et affecter</strong> ne devient cliquable que lorsque les 11 h sont respectées ;
+            l'horaire est alors enregistré (comme à la pendule) et l'affectation posée.</li>
+          <li><strong>Annuler</strong> : rien n'est écrit.</li>
+          <li>En vue « Par poste », seul le message s'affiche : corrigez l'horaire depuis la vue « Par nom ».</li>
         </ul>
 
         <h3>Charger une semaine : TP + pré-affectation</h3>
@@ -1490,10 +1520,13 @@
         <ul>
           <li><strong>📺</strong> — ouvre l'Affichage (choix des services et de la date, puis impression), toujours visible ; arrivé ainsi, le bouton « ‹ Retour au Planning » vous ramène au Planning avec vos filtres et votre semaine ;</li>
           <li><strong>l'icône de personne</strong> — le filtre Conducteurs (ne garde que les personnes compétentes sur un poste de conducteur) ;</li>
+          <li><strong>Managers</strong> — ne garde que les personnes dont le poste fixe est un poste de manager, ou placées sur un poste de manager un des jours affichés. Activé avec Conducteurs, il montre les deux groupes ensemble ;</li>
           <li><strong>Intérim</strong> — le filtre Intérimaires (contrats avec agence ; jaune quand il est actif) ;</li>
           <li><strong>la pendule</strong> — le filtre Pendules : ne garde que les personnes qui ont, sur les jours affichés, un horaire modifié ou un commentaire.</li>
         </ul>
-        <p>Ces filtres se cumulent avec le quart, le service et l'équipe ; la recherche par nom passe outre.</p>
+        <p>Ces filtres se cumulent avec le quart, le service et l'équipe ; la recherche par nom passe outre.
+          Avec plusieurs équipes sélectionnées, « Suivre l'équipe » et la flèche » d'un jour sont indisponibles (elles
+          demandent une seule équipe).</p>
       </section>
 
       <!-- ================= 12. PLACEMENT ================= -->
@@ -1530,6 +1563,11 @@
             <strong>Masquer non-compétents</strong> pour ne garder que les postes où elle est compétente.</li>
           <li><strong>Retirer</strong> quelqu'un : la croix ✕ à côté de son nom dans la liste.</li>
           <li><strong>Déplacer</strong> quelqu'un d'un poste à un autre : glissez-le simplement sur la nouvelle case.</li>
+          <li><strong>En formation sur ce poste</strong> : une personne absente pour un motif « Formation sur poste » dont la pendule
+            désigne un poste du plan apparaît dans la tuile de ce poste, entourée de pointillés avec la mention « form. ».
+            Elle ne compte ni dans l'effectif ni dans le surnombre, ne se déplace pas et reste listée parmi les absents.
+            Elle s'affiche sur le quart de son équipe (ou sur tous les quarts où le poste tourne, si celui de son équipe n'en fait pas partie).
+            Sur les PDF, elle figure sous les occupants du poste, en italique, suivie de « (formation) ».</li>
         </ul>
 
         <h3>Les confirmations</h3>
@@ -1716,11 +1754,13 @@
         <ul>
           <li><strong>Mise à jour</strong> : toutes les 5 minutes, la page vérifie si quelque chose a changé et ne se recharge
             que dans ce cas, ainsi qu'au changement de jour.</li>
-          <li><strong>La fenêtre affichée</strong> (par exemple de la veille à quatre jours devant) se règle dans Param. RH.</li>
+          <li><strong>Les jours affichés</strong> : toujours la semaine en cours, du <strong>lundi au vendredi</strong> ; le samedi
+            et le dimanche s'ajoutent seulement si une personne affichée y travaille (ou y est absente pour un motif
+            affiché en clair, comme une formation). Les flèches ‹ › passent à la semaine précédente ou suivante.</li>
           <li><strong>Légende</strong> : <span style="background:#fde68a;padding:0 5px">intérimaire</span> en jaune,
             <span style="background:#dcfce7;padding:0 5px">aujourd'hui</span> en vert, horaires en bleu (en <strong>gras</strong> quand l'horaire a été modifié à la pendule du Planning), absence en rouge,
-            TP en violet, « (Service X) » en orange = ce jour-là, la personne travaille dans un autre service,
-            <span style="color:#1e40af;font-weight:700">★ nom en bleu</span> = nouveau (arrivé depuis moins de 2 semaines).</li>
+            TP en violet, « (Service X) » en orange = ce jour-là, la personne travaille dans un autre service.
+            Les nouveaux arrivants ne sont plus signalés.</li>
           <li>Une personne apparaît sur la TV de chaque service où elle a <strong>au moins une affectation</strong> sur la
             période affichée, quel que soit son service à la fiche Personnel : quelqu'un du Condi affecté en FAB toute la
             semaine n'apparaît qu'en FAB. Sans aucune affectation (absent toute la semaine, pas encore planifié), il
@@ -1746,8 +1786,9 @@
           Le menu <strong>Affichage</strong> liste les services avec une case à cocher. Cochez ceux à imprimer (ou tous),
           choisissez au besoin une date, puis imprimez : chaque service s'imprime en A3 portrait, une page par section (Matin, Après-midi, Nuit).
           Le lien <strong>Écran TV</strong> de chaque ligne ouvre la page d'un seul service. Sur la page d'impression comme sur l'écran TV, un bouton « ‹ » ramène au choix des services ; sur le choix des services, « ‹ Retour à Polaris » ramène à l'accueil. La <strong>date de référence</strong>
-          (vide = aujourd'hui) choisit la semaine imprimée. Depuis le Planning, le bouton 📺
-          ouvre ce menu ; « ‹ Retour au Planning » vous y ramène avec vos filtres.
+          (préremplie avec la date du jour) choisit la semaine imprimée : choisir un mardi imprime quand même du lundi au
+          vendredi de cette semaine. Depuis le Planning, le bouton 📺 ouvre ce menu avec les services et la semaine du
+          Planning déjà sélectionnés ; « ‹ Retour au Planning » vous y ramène avec vos filtres.
         </p>
         <p>
           En dessous, <strong>Affichage par poste</strong> imprime la vue « Par poste » du Planning : cochez les services,
@@ -1755,6 +1796,7 @@
           <strong>une page par quart</strong> (un quart sans poste qui tourne cette semaine n'est pas imprimé) : les lignes en blocs,
           chaque poste avec une rangée par place (places vides comprises), le nom et le prénom de chacun (intérim en jaune),
           « – » pour un jour où le quart n'est pas activé, et en bas les places tenues sur le besoin de chaque jour.
+          Une personne en <strong>formation sur un poste</strong> figure sous ce poste avec la mention « (formation) », sans compter dans les places tenues.
           Du lundi au vendredi ; le samedi et le dimanche seulement s'ils portent une affectation.
         </p>
       </section>
@@ -1882,14 +1924,15 @@
         <ul>
           <li><strong>Motifs d'absence</strong> : code court (affiché dans les cases), code GT (paie), libellé, couleur, ordre,
             <strong>non planifié</strong> (compte dans l'absentéisme non planifié et le facteur de Bradford), <strong>PDF pour Affich.</strong>
-            (le motif apparaît dans la colonne des absents de la feuille du couloir), actif.</li>
+            (le motif apparaît dans la colonne des absents de la feuille du couloir), <strong>Formation sur poste</strong>
+            (pour ce motif, la pendule du Planning propose le poste de la formation, et la personne apparaît dans la tuile de ce
+            poste au Placement et à l'Affichage par poste, sans compter dans l'effectif), actif.</li>
           <li><strong>Agences d'intérim</strong> : la liste proposée à la saisie d'un contrat.</li>
           <li><strong>Nom du fichier Excel intérim</strong> : la forme du nom des fichiers Excel des Synthèses intérim,
             avec des balises ({agence}, {semaine}, {annee}, {date}, {heure}, {site}) ; l'exemple se met à jour à la frappe.
             Vide = « Planning intérim {agence} S{semaine} {annee} - {date} {heure} ».</li>
           <li><strong>Types de contrat</strong> : CDI, CDD, intérim… ; un type marqué « avec agence » fait apparaître le champ Agence
             et le surlignage jaune.</li>
-          <li><strong>Fenêtre d'affichage du planning</strong> : les jours montrés par l'écran TV.</li>
         </ul>
 
         <h3>Horaires</h3>
@@ -1949,7 +1992,8 @@
           <table class="data">
             <thead><tr><th style="width:200px">Couleur</th><th style="width:150px">Où</th><th>Sens</th></tr></thead>
             <tbody>
-              <tr><td><span style="background:#fde68a;color:#92400e;padding:1px 6px;border-radius:4px;font-weight:600">Jaune vif</span></td><td>Partout</td><td>Intérimaire (contrat avec agence).</td></tr>
+              <tr><td><span style="background:#fde68a;color:#92400e;padding:1px 6px;border-radius:4px;font-weight:600">Jaune vif</span></td><td>Partout</td><td>Intérimaire (contrat avec agence) ; au Planning, intérimaire homme (ou H/F non renseigné).</td></tr>
+              <tr><td><span style="background:#cbd5e1;padding:1px 6px;border-radius:4px;font-weight:600">Gris ardoise</span></td><td>Planning</td><td>Intérimaire femme (les autres écrans gardent le jaune).</td></tr>
               <tr><td><span style="background:#fef2f2;color:#991b1b;padding:1px 6px;border-radius:4px">Fond rouge clair</span></td><td>Planning, Placement</td><td>Hors compétence.</td></tr>
               <tr><td><span style="outline:2px solid #dc2626;outline-offset:-2px;padding:1px 6px;border-radius:4px">Encadré rouge</span></td><td>Planning, Placement</td><td>Placement forcé : habilitation manquante.</td></tr>
               <tr><td><span style="box-shadow:inset 0 0 0 2px #ea580c;padding:1px 6px;border-radius:4px">Encadré orange</span></td><td>Planning, Placement</td><td>Coupure de 11 h non respectée avec la veille ou le lendemain.</td></tr>
@@ -2004,7 +2048,7 @@
         <h3>Un intérimaire revient (vacances, nouvelle mission)</h3>
         <ol>
           <li>Cherchez-le dans <a href="#personnel">Personnel</a> avec le statut <strong>Tous</strong> (il est peut-être « Parti »).</li>
-          <li>Ouvrez le <strong>Cycle de vie</strong> (clic sur Contrat ou Statut) et <strong>ajoutez une période</strong> : date de
+          <li>Ouvrez l'<strong>Historique</strong> (clic sur Contrat ou Statut) et <strong>ajoutez une période</strong> : date de
             début, date de fin si elle est connue, agence. Ne créez pas de seconde fiche.</li>
           <li>Il redevient « Actif » à la date de début, avec ses compétences et habilitations d'avant.</li>
         </ol>
@@ -2019,7 +2063,7 @@
 
         <h3>Un départ</h3>
         <ol>
-          <li><strong>Cycle de vie</strong> de la personne : date de fin du dernier contrat (et son motif).</li>
+          <li><strong>Historique</strong> de la personne : date de fin du dernier contrat (et son motif).</li>
           <li>Si des affectations existaient après cette date, acceptez de les <strong>retirer</strong>.</li>
           <li>La personne passe « Partie » le lendemain : elle sort du planning, son poste fixe est libéré, elle reste
             dans l'historique. Pour une retraite annoncée, saisissez la date à l'avance : les bilans l'anticipent.</li>
@@ -2104,7 +2148,7 @@
           <dd>Le poste ne tourne pas sur ce quart (« – » au Référentiel), sa ligne ou lui-même est fermé à cette date ou désactivé.</dd>
 
           <dt>Polaris refuse de placer quelqu'un ce jour-là.</dt>
-          <dd>Aucun contrat ne couvre ce jour (avant l'arrivée, après le départ, entre deux missions) : voir son Cycle de vie. Ou le poste ne tourne pas sur ce quart.</dd>
+          <dd>Aucun contrat ne couvre ce jour (avant l'arrivée, après le départ, entre deux missions) : voir son Historique (Personnel). Ou le poste ne tourne pas sur ce quart.</dd>
 
           <dt>Le compteur de couverture ou un bilan semble faux.</dt>
           <dd>Il suit l'effectif requis du Référentiel et les lignes ouvertes à l'Ordonnancement. Un effectif mal réglé, ou une ligne restée ouverte, fausse le besoin.</dd>

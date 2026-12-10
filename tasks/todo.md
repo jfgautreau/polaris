@@ -71,7 +71,23 @@
 - [ ] **Personnel** : impression du tableau filtré (pastilles, colonnes centrées, rien de rogné).
 - [ ] **Référentiel** : plus d'ascenseur horizontal (colonnes N° rot, quarts abrégés, catégorie).
 
+## À vérifier sur le terrain (lot du 2026-12-10)
+- [ ] **Coupure de 11 h** : poser une affectation trop proche (saisie puis glisser-déposer) →
+      message visible + fenêtre ; horaire corrigé → affectation posée ; Annuler → rien écrit.
+- [ ] **Ctrl+clic** Service / Équipe au Planning (Fab + MP) ; passage au Placement / Matrice par
+      le menu (premier service repris, pas de grille vide).
+- [ ] **Formation atelier** : cocher « Formation sur poste » sur le motif (Param. RH), choisir le
+      poste à la pendule, le voir au Placement (pointillés, hors effectif), sur les PDF et
+      l'Affichage par poste.
+- [ ] **Intérim gris / jaune** au Planning (H/F renseigné dans Personnel) ; jaune partout ailleurs.
+- [ ] **Personnel** : Excel, tri par en-tête (livret), fusion de la paire « Parti avec matricule /
+      Actif sans », création (bouton « Création… », erreur dans la fenêtre).
+- [ ] **Champs date** : clic n'importe où → calendrier (Chrome / Edge), y compris dans les modales.
+- [ ] **Affichage** : date du jour par défaut, lundi → vendredi, week-end seulement s'il est travaillé.
+
 ## Base de données
+- [ ] Table `parametre_affichage` inutilisée depuis le 2026-12-10 (fenêtre TV retirée) : retirer
+      son écriture dans `platform/actions.ts` puis la supprimer par une migration.
 - [ ] Table `import_absence_personne` inutilisée depuis le retrait de l'import des absences RH
       (2026-11-05) : la supprimer par une migration une fois le retrait confirmé.
 - [ ] Commentaire de la migration 0094 : il décrit encore une grille 0-11 et un champ `postes` ;

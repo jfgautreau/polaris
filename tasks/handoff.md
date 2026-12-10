@@ -106,7 +106,20 @@ menu suit l'écriture, pas la lecture.
   l'en-tête est cloné, colonnes d'action masquées, page réduite pour ne rien rogner ;
   `afterprint` défait tout. Colonnes étroites (TP, pointure) centrées.
 
-## Personnel — Cycle de vie (`CycleDeVieModal`)
+## Personnel — Excel, tri, création (2026-12-10)
+- **Excel** à côté de l'imprimante : mêmes lignes (filtres + tri) et mêmes colonnes que
+  l'impression, boutons rendus en texte (Abs. → départ prévu, ⚠ 18m → date, une colonne par
+  accueil), dates en vraies dates Excel, fichier `Personnel-AAAA-MM-JJ-HHhMM.xlsx` (`xlsx.ts`).
+- **Tri par en-tête** (`src/lib/personnel-tri.ts`) : 1er clic ▲, 2e ▼ ; vides toujours en fin ;
+  départage nom, prénom, id ; `?tri=<col>&sens=desc` par `replaceState`. Une ligne en cours de
+  frappe garde sa place (valeur « figée » d'avant la saisie) jusqu'au prochain clic d'en-tête.
+- **Création** : bouton « Création… » désactivé + garde par ref (le double clic créait deux
+  fiches, le contrôle d'homonyme ne voyant pas encore la première) ; erreur affichée DANS la
+  modale (avant : 4 s dans l'en-tête, derrière la modale) ; filtres levés dans `doCreate` ;
+  annonce verte 8 s. Côté API, si le contrat échoue, la fiche tout juste insérée est supprimée.
+- « Cycle de vie » s'appelle **« Historique »** à l'écran (composant `CycleDeVieModal` inchangé).
+
+## Personnel — Historique, ex-« Cycle de vie » (`CycleDeVieModal`)
 - Arrivée, départ prévu et statut sont **dérivés des contrats** (`contrat_periode`) ; le
   statut bascule par `rafraichir_statuts_personnes()` (cf. L48).
 - **Affectations hors contrat** (2026-10-08) : le pré-remplissage et les saisies refusent
@@ -129,6 +142,11 @@ menu suit l'écriture, pas la lecture.
   fonction SQL `fusionner_personnes(p_keep, p_dup, p_site, p_patch)` (0092, service_role) —
   toutes les références (FK introspectées) passent sur la fiche gardée dans la même
   transaction, les conflits d'index uniques sont résolus en gardant la ligne existante.
+  **Colonnes uniques de la fiche** (2026-12-10, `src/lib/fusion-personnes.ts`) : le complément
+  des champs vides copiait le matricule du doublon AVANT sa suppression → index
+  `personne_site_matricule_unique` → « Cette valeur existe déjà » (cas type : fiche recréée
+  sans matricule gardée, ancienne fiche « Parti » avec matricule en doublon). Le matricule est
+  désormais écrit après la fusion ; `messageDoublonPersonne()` nomme la donnée en double.
   Ensuite `syncPersonneFromPeriodes()` (et `syncPersonneTP()` si des périodes de temps
   partiel ont bougé) — helpers de `src/lib/personne-reflets.ts`, partagés avec
   `/api/personnel`. Sans ce recalcul (bug du 2026-11-04), la fiche gardée affichait le type
@@ -173,6 +191,23 @@ réelles sur les semaines chargées (jour de TP éventuellement déplacé), repl
 Priorité d'affichage de l'horaire (TV) : **exception ponctuelle > temps partiel > standard**.
 
 ## Planning (`/planning`)
+- **Lot du 2026-12-10** :
+  - **Intérim F/H** (`planning-interim.ts`) : femme = gris `#cbd5e1`, homme / sexe vide = jaune ;
+    Planning seul (Par nom : nom ; Par poste : barre). `interim.ts` inchangé.
+  - **Managers** (`?mgr=1`, `FiltrePersonnesToggle`) : poste fixe `manager` (postes inactifs
+    compris) OU placé sur un poste `manager` un jour affiché, tout quart ; UNION avec Conducteurs.
+  - **Multi-sélection** (`planning-filtres.ts`, ≤ 20 valeurs) : `atelier=a,b`, `equipe=a,b` par
+    Ctrl/Cmd+clic ; serveur en union (postes, besoin, bilan, personnes) ; quart déduit, « Suivre
+    l'équipe » et `»` du jour exigent une seule équipe ; « Tous » vide les services, retirer la
+    dernière équipe ramène en Auto. Menu : première valeur seulement.
+  - **Coupure de 11 h** : le refus 422 était bien annoncé, mais dans un `div` absolu sans
+    z-index, caché sous les en-têtes sticky (z 20-25) — « Enregistré » / « Échec » aussi. Bandeau
+    fixe bas (z 120). `refusCoupure` renvoie `periode` + `voisins` ; modale (Par nom, saisie et
+    glisser) préremplie, contrôlée par les règles pures (`coupure-horaire.ts`, `phraseCoupure`),
+    `/cell` / `/move` reçoivent `horaire` : horaire écrit d'abord, affectation ensuite,
+    `restaurerHoraire` si elle échoue ; le 428 d'habilitation reprend l'horaire. Par poste : message seul.
+  - **Formation sur poste** (0100) : voir CLAUDE.md ; pendule avec menu de postes
+    (`optionsPostesFormation` / `postesProposes`), « → nom court » en 8 px absolu dans la case.
 - **Bilan, ligne « poste au choix »** (2026-11-05) : menu déroulant des postes de la grille (rangés par
   ligne), présents / effectif requis du poste sur le quart du jour (0 si sa ligne est fermée), rouge si
   manque ; choix gardé dans `localStorage planning.bilanPoste`. Rangée sticky n° 6, Alertes passe en 7
@@ -429,6 +464,16 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   pour une écriture sans effet). `champsMontres` / `decrireElement` fonctionnent tels quels.
 
 ## Affichage TV (`/affichage`)
+- **2026-12-10** : plus d'étoile ni de nom bleu des arrivants (lecture `contrat_periode` retirée).
+  Semaine de la date (`?date` / `?semaine`, sinon aujourd'hui dans `site.fuseau`) :
+  `semaineDe` + `joursAffiches` (`src/lib/affichage-semaine.ts`) = lun-ven + sam/dim s'ils
+  portent un poste ou une absence à motif démasqué (une absence masquée ne suffit pas :
+  `creer_absence` crée aussi samedi et dimanche). `parametres.ts` (fenêtre) supprimé, réglage
+  retiré de Param. RH (`/api/param-affichage` supprimée ; `parametre_affichage` en base, encore
+  écrite par `platform/actions.ts` à la création d'un site — code mort inoffensif). Date de
+  référence préremplie (prop `aujourdhui`) ; depuis le Planning, `preselectionAffichage(retour)`
+  coche les services et prend la semaine. Par poste : personnes en formation sur poste sous le
+  poste, « (formation) », hors places tenues.
 - **Compte requis** (2026-11-03) : plus de route publique. Pages et impression gardées par
   `requireModule("affichage","read")`, site = celui du compte. `versionDonnees` renvoie
   `"hors-session"` sans profil ou sans le droit → `MiseAJourEconome` voit la version changer,

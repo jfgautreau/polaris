@@ -100,10 +100,10 @@ placement journalier, habilitations, visites médicales, affichage couloir, bila
   `personne_competence_historique` (0084 : ajout / modification / suppression, écrite par
   déclencheur, reprise depuis `audit_log` ; une suppression n'efface plus rien).
 - **Planning** : `placement` (1 personne/jour : poste,
-  ou motif d'absence, ou non travaillé), `horaire_exception` (personne × jour),
+  ou motif d'absence, ou non travaillé), `horaire_exception` (personne × jour ; `poste_id` depuis 0100 = poste d'une formation sur poste),
   `absence` (période longue → `placement.absence_id`, cascade),
   `semaine_type` (+ ouverture, profils).
-- **Absences** : `motif_absence` (paramétrable, couleur ; `visite_reprise` depuis 0076 ;
+- **Absences** : `motif_absence` (paramétrable, couleur ; `visite_reprise` depuis 0076 ; `formation_poste` depuis 0100 ;
   `visible_operateurs`, 0083 : motif montré sur le « PDF pour Affich. »).
 - **Visites médicales** (0076, module RH) — **aucune donnée de santé** : des dates, un
   type de visite, et un `avis` borné par CHECK à quatre valeurs (attestation, apte, apte
