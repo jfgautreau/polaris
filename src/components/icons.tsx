@@ -197,3 +197,17 @@ export function HistoryIcon({ size = 15, color = "currentColor" }: P) {
     </svg>
   );
 }
+
+// Logo « Excel » (extraction .xlsx, Personnel 2026-12-10) : feuille quadrillée
+// verte et pavé vert au « X » blanc. Couleurs fixes (marque reconnaissable),
+// `color` ne s'applique pas.
+export function ExcelIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" style={{ verticalAlign: "-3px" }}>
+      <rect x="8" y="3" width="13" height="18" rx="1.6" fill="#fff" stroke="#107c41" strokeWidth="1.4" />
+      <path d="M14.5 3v18M8 9h13M8 15h13" stroke="#107c41" strokeWidth="1.1" />
+      <rect x="3" y="6.5" width="11" height="11" rx="1.6" fill="#107c41" />
+      <path d="M6 9.3l5 5.4M11 9.3l-5 5.4" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" />
+    </svg>
+  );
+}

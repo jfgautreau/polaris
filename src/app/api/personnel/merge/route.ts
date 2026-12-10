@@ -4,6 +4,7 @@ import { getCurrentProfile } from "@/lib/current-user";
 import { canWriteModule } from "@/lib/permissions";
 import { messageErreur } from "@/lib/erreurs";
 import { syncPersonneFromPeriodes, syncPersonneTP } from "@/lib/personne-reflets";
+import { calculerComplementFusion, messageDoublonPersonne } from "@/lib/fusion-personnes";
 
 // POST /api/personnel/merge { keep_id, dup_id }
 // Fusionne deux personnes : repointe tous les rattachements du doublon vers la
@@ -19,7 +20,6 @@ import { syncPersonneFromPeriodes, syncPersonneTP } from "@/lib/personne-reflets
 // avec le doublon) ni tronquee a 1000 lignes.
 
 const IDENT = ["matricule", "numero_badge", "equipe_id", "atelier_id", "regroupement", "date_livret_accueil", "pointure", "commentaire", "sexe", "date_debut", "date_fin"];
-const empty = (v: unknown) => v === null || v === undefined || v === "";
 
 export async function POST(req: NextRequest) {
   const profile = await getCurrentProfile();
@@ -55,9 +55,12 @@ export async function POST(req: NextRequest) {
   const D = (pair ?? []).find((p) => p.id === dup);
   if (!K || !D) return NextResponse.json({ error: "Personne introuvable." }, { status: 404 });
 
-  // Complete les champs vides de la personne gardee avec le doublon.
-  const patch: Record<string, unknown> = {};
-  for (const c of IDENT) if (empty(K[c]) && !empty(D[c])) patch[c] = D[c];
+  // Complete les champs vides de la personne gardee avec le doublon. Les colonnes
+  // UNIQUES (matricule) sont mises de cote : la fonction SQL applique le
+  // complement AVANT de supprimer le doublon, qui porte encore la valeur — l'index
+  // personne_site_matricule_unique refusait alors toute la fusion (« Cette valeur
+  // existe deja », 2026-12-10). Elles sont reportees apres la fusion.
+  const { patch, apres } = calculerComplementFusion(K, D, IDENT);
   if (!K.temps_partiel && D.temps_partiel) {
     patch.temps_partiel = true;
     patch.tp_type = D.tp_type;
@@ -70,7 +73,21 @@ export async function POST(req: NextRequest) {
     p_site: profile.siteId,
     p_patch: patch,
   });
-  if (error) return NextResponse.json({ error: messageErreur(error) }, { status: 403 });
+  if (error) {
+    const doublon = messageDoublonPersonne(error);
+    if (doublon) return NextResponse.json({ error: `Fusion impossible, rien n'a été modifié. ${doublon}` }, { status: 409 });
+    return NextResponse.json({ error: messageErreur(error) ?? "Échec de la fusion." }, { status: 500 });
+  }
+
+  // Doublon supprime : ses valeurs uniques (matricule) peuvent rejoindre la fiche gardee.
+  if (Object.keys(apres).length > 0) {
+    const { error: apresErr } = await sb.from("personne").update(apres).eq("id", keep).eq("site_id", profile.siteId);
+    if (apresErr) {
+      const detail = messageDoublonPersonne(apresErr) ?? messageErreur(apresErr) ?? "erreur inconnue";
+      const valeurs = Object.entries(apres).map(([c, v]) => `${c} « ${String(v)} »`).join(", ");
+      return NextResponse.json({ error: `Fiches fusionnées, mais ${valeurs} non reporté sur la fiche gardée : ${detail}` }, { status: 500 });
+    }
+  }
 
   // La fiche gardee a recu les contrats (et periodes de temps partiel) du
   // doublon : son contrat affiche (type, agence, dates) et son temps partiel

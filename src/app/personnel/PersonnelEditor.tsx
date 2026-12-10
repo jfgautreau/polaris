@@ -15,9 +15,12 @@ import BandeauErreur from "@/components/BandeauErreur";
 import { normaliseNom, normalisePrenom } from "@/lib/noms";
 import AbsencesModal from "./AbsencesModal";
 import ImpressionPersonnel from "./ImpressionPersonnel";
-import { AbsenceIcon, GearIcon } from "@/components/icons";
+import { AbsenceIcon, ExcelIcon, GearIcon } from "@/components/icons";
 import { etatDepart } from "@/lib/absences-periodes";
 import { statutALaDate, libelleStatut, couleurStatut, type StatutPersonne } from "@/lib/personne-statut";
+import { classeurXlsx, type CelluleXlsx } from "@/lib/xlsx";
+import { nomFichierSur, telechargerFichier, TYPE_XLSX } from "@/lib/telecharger";
+import { lireTri, trierAvecVidesEnFin, triSuivant, type Tri, type ValeurTri } from "@/lib/personnel-tri";
 
 type HMap = Record<string, { debut: string; fin: string }>;
 type TpConfig = { demi?: { mode: string; source: string; matin?: HMap; aprem?: HMap }; off?: Record<string, string[]>; horaires?: HMap };
@@ -65,6 +68,13 @@ const CONTRATS_FALLBACK: TypeContrat[] = [
   { code: "INTERIM", libelle: "Intérim" },
 ];
 const sortRows = (a: Row, b: Row) => (a.nom + a.prenom).localeCompare(b.nom + b.prenom);
+// Hors composant : le React Compiler renonce sur `?? … ||` dans une lambda du rendu.
+function departagerFigees(figees: Record<string, Row>, a: Row, b: Row): number {
+  const ra = figees[a.id] ?? a;
+  const rb = figees[b.id] ?? b;
+  const c = sortRows(ra, rb);
+  return c !== 0 ? c : a.id.localeCompare(b.id);
+}
 // Normalisation pour comparer des noms : sans accents/casse/ponctuation.
 const normName = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -128,6 +138,19 @@ function colonnes(nbAccueils: number) {
   }
   return out;
 }
+
+// Colonnes triables au clic sur l'en-tête (2026-12-10) : toutes sauf Abs. et
+// Accueil (boutons / pastilles). Tri porté par l'URL (?tri=&sens=desc).
+const COLS_TRIABLES: readonly ColKey[] = [
+  "type_contrat", "matricule", "numero_badge", "nom", "prenom", "sexe", "equipe", "atelier",
+  "date_livret_accueil", "alerte", "pointure", "tp", "statut", "commentaire",
+];
+const RANG_STATUT: Record<string, number> = { A_VENIR: 1, ACTIF: 2, PARTI: 3 };
+// Largeurs des colonnes de l'extraction Excel (caractères).
+const LARGEUR_XLSX: Partial<Record<ColKey, number>> = {
+  type_contrat: 12, nom: 22, prenom: 18, equipe: 12, atelier: 22, date_livret_accueil: 12,
+  absences: 26, alerte: 12, statut: 10, commentaire: 45,
+};
 
 // Colonnes dont le contenu est centre (Commentaire reste aligne a gauche).
 const CENTER = new Set<ColKey>(["type_contrat", "matricule", "numero_badge", "sexe", "equipe", "atelier", "tp", "pointure", "absences"]);
@@ -389,7 +412,7 @@ const LignePersonne = memo(function LignePersonne({
         className="pp-chip"
         onClick={() => canEdit && actions.ouvrirCycle(x)}
         style={{ ...chipBase, background: bg, color: fg, borderColor: bg }}
-        title={canEdit ? "Ouvrir le cycle de vie (contrats, arrivée, départ)" : typeLabel(x.type_contrat)}
+        title={canEdit ? "Ouvrir l'historique (contrats, arrivée, départ)" : typeLabel(x.type_contrat)}
       >
         {typeLabel(x.type_contrat)}
       </button>
@@ -404,7 +427,7 @@ const LignePersonne = memo(function LignePersonne({
         className="pp-chip"
         onClick={() => canEdit && actions.ouvrirCycle(x)}
         style={{ ...chipBase, background: c.bg, color: c.fg, borderColor: c.bg }}
-        title={canEdit ? "Ouvrir le cycle de vie (contrats, arrivée, départ)" : libelleStatut(st)}
+        title={canEdit ? "Ouvrir l'historique (contrats, arrivée, départ)" : libelleStatut(st)}
       >
         {libelleStatut(st)}
       </button>
@@ -415,7 +438,7 @@ const LignePersonne = memo(function LignePersonne({
   const pastilleIncomplet = (x: Row) => {
     if (!ficheIncomplete(x)) return null;
     const motif = !x.hasContrat
-      ? "Pas de contrat dans Cycle de vie"
+      ? "Pas de contrat dans l'Historique"
       : "Contrat intérim sans agence renseignée";
     return (
       <button
@@ -654,6 +677,12 @@ export default function PersonnelEditor({
   const [showCreate, setShowCreate] = useState(false);
   // Id de la fiche tout juste créée (surlignée, amenée à l'écran).
   const [nouveauId, setNouveauId] = useState<string | null>(null);
+  // Création en cours (bouton « Créer » désactivé, garde contre le double clic qui
+  // créait deux fiches), erreur affichée DANS la modale, annonce après création.
+  const [creant, setCreant] = useState(false);
+  const creationEnCours = useRef(false);
+  const [erreurCreation, setErreurCreation] = useState<string | null>(null);
+  const [annonce, setAnnonce] = useState<string | null>(null);
   // Defaut ACTIF a l'ouverture : la liste montre l'effectif au travail au lieu
   // de tout melanger. Un clic sur « Tous », « A venir » ou « Parti » reste
   // possible, sans persister d'une visite a l'autre.
@@ -675,22 +704,30 @@ export default function PersonnelEditor({
   // est client) — donc un router.refresh() après écriture ne les réinitialise pas.
   const [atelierFilter, setAtelierFilter] = useState(() => searchParams.get("service") ?? "");
   const [equipeFilter, setEquipeFilter] = useState(() => searchParams.get("equipe") ?? "");
+  // Tri au clic sur un en-tête (2026-12-10) : null = ordre alphabétique d'origine.
+  // ⚠️ PORTÉ PAR L'URL (?tri=<colonne>&sens=desc), comme les filtres.
+  const [tri, setTri] = useState<Tri | null>(() => lireTri(searchParams.get("tri"), searchParams.get("sens"), COLS_TRIABLES));
   // Écrit TOUS les filtres portés par l'URL. Les valeurs par défaut (état courant)
   // sont surchargées par `next`. Sans nouvelle entrée d'historique. Le nom des
   // params (`service`, `equipe`, `search`) est partagé avec le Planning pour le
   // report contextuel (cf. MainNav) — `atelier` (Planning) ↔ `service` (Personnel).
-  function pushUrl(next: { service?: string; equipe?: string; search?: string; statut?: string; fiche?: boolean }) {
+  function pushUrl(next: { service?: string; equipe?: string; search?: string; statut?: string; fiche?: boolean; tri?: Tri }) {
     const service = next.service ?? atelierFilter;
     const equipe = next.equipe ?? equipeFilter;
     const search = (next.search ?? gq).trim();
     const statut = next.statut ?? statutFilter;
     const fiche = next.fiche ?? incompletFilter;
+    const triUrl = next.tri ?? tri;
     const p = new URLSearchParams();
     if (service) p.set("service", service);
     if (equipe) p.set("equipe", equipe);
     if (search) p.set("search", search);
     if (statut) p.set("statut", statut);
     if (fiche) p.set("fiche", "incompletes");
+    if (triUrl) {
+      p.set("tri", triUrl.col);
+      if (triUrl.sens === "desc") p.set("sens", "desc");
+    }
     const qs = p.toString();
     // `history.replaceState` et non `router.replace` (2026-10-16, journaux
     // Supabase) : le serveur ne lit pas ces filtres ; `router.replace` relisait
@@ -701,6 +738,11 @@ export default function PersonnelEditor({
   const chooseEquipe = (v: string) => { setEquipeFilter(v); pushUrl({ equipe: v }); };
   const chooseStatut = (v: "" | "A_VENIR" | "ACTIF" | "PARTI") => { setStatutFilter(v); pushUrl({ statut: v }); };
   const chooseFiche = (v: boolean) => { setIncompletFilter(v); pushUrl({ fiche: v }); };
+  // Ligne en cours de frappe : triée sur sa valeur D'AVANT la saisie, sinon elle
+  // sauterait ailleurs à chaque touche (et le champ perdrait le focus). Le
+  // prochain clic sur un en-tête retrie tout sur les valeurs à jour.
+  const [figees, setFigees] = useState<Record<string, Row>>({});
+  const chooseTri = (col: ColKey) => { const t = triSuivant(tri, col); setFigees({}); setTri(t); pushUrl({ tri: t }); };
   // Recherche : état instantané pour le filtrage client, écriture débouncée dans
   // l'URL (500 ms) pour ne pas réécrire l'URL à chaque touche.
   const chooseSearch = (v: string) => {
@@ -775,6 +817,10 @@ export default function PersonnelEditor({
   const setRow = (id: string, fn: (r: Row) => Row) => setRows((rs) => rs.map((r) => (r.id === id ? fn(r) : r)));
 
   function field(id: string, key: keyof Row, value: string, instant = false) {
+    if (tri && !instant) {
+      const avant = rows.find((x) => x.id === id);
+      if (avant) setFigees((f) => (f[id] ? f : { ...f, [id]: avant }));
+    }
     setRow(id, (r) => ({ ...r, [key]: value }));
     schedule(`${id}:${key}`, () => post("update", { id, patch: { [key]: value } }), instant ? 0 : 500);
   }
@@ -834,59 +880,14 @@ export default function PersonnelEditor({
     setMerging(false);
   }
 
-  async function doCreate() {
-    setDup(null);
-    // La 1re periode de contrat prend la date d'arrivee comme date_debut, pour
-    // que l'historique de contrats et la vraie date d'entree partent du meme point.
-    const dateDebutContrat = dateArrivee || today;
-    const agenceSaisie = agenceSet.has(contrat) ? agence.trim() : "";
-    const j = await post("create", {
-      nom: nom.trim(), prenom: prenom.trim(), sexe, matricule, numero_badge: badge,
-      equipe_id: eq, atelier_id: at, type_contrat: contrat,
-      agence_interim: agenceSaisie,
-      date_arrivee: dateArrivee || today,
-      date_debut: dateDebutContrat,
-      date_livret_accueil: livret, pointure,
-    });
-    if (j?.row) {
-      // Fiche COMPLÈTE : l'API ne renvoie qu'une partie des colonnes, les autres
-      // valent leur défaut de création (pas de TP, pas de poste fixe, pas de départ).
-      const created: Row = {
-        ...(j.row as Row), atelier_id: at || null, regroupement: null, sexe: sexe || null, numero_badge: badge || null,
-        agence_interim: agenceSaisie || null,
-        date_livret_accueil: livret || null,
-        date_arrivee: dateArrivee || today,
-        date_debut: dateDebutContrat, contrat_debut: dateDebutContrat,
-        hasContrat: true,
-        agenceManquante: agenceSet.has(contrat) && !agenceSaisie,
-        commentaire: null, temps_partiel: false, tp_type: null, tp_config: null,
-        date_depart_prevu: null, motif_depart: null, poste_fixe_id: null,
-        accueils: {},
-      };
-      setRows((rs) => [...rs, created].sort(sortRows));
-      setNom(""); setPrenom(""); setSexe(""); setMatricule(""); setBadge("");
-      setEq(""); setAt(""); setContrat(codeDefautContrat); setAgence(""); setLivret(""); setPointure(""); setDateArrivee(todayStr());
-      setShowCreate(false);
-      // La fiche créée doit se VOIR (2026-10-20) : rangée par ordre alphabétique
-      // au milieu de ~400 lignes, ou écartée par un filtre actif (service, équipe,
-      // recherche, statut « Actif » pour une arrivée future…), elle passait pour
-      // absente jusqu'au F5. Effet sur `nouveauId` : lever les filtres qui la
-      // masquent, la faire défiler jusqu'à l'écran et la surligner.
-      setNouveauId(created.id);
-      // Plus de router.refresh() : la ligne est déjà dans l'état (useState(initial)
-      // ne serait pas remplacé) et toute navigation relit la page (aucun cache de
-      // navigation côté navigateur) — le refresh relisait tout pour rien.
-    }
-  }
-
-  function add() {
-    if (!nom.trim() || !prenom.trim()) return;
-    const key = normName(`${nom} ${prenom}`);
-    const matches = rows.filter((r) => normName(`${r.nom} ${r.prenom}`) === key);
-    if (matches.length) { setDup(matches); return; } // doublon -> on demande confirmation
-    doCreate();
-  }
-
+  // Libellés affichés, partagés par le tri et l'extraction Excel.
+  const libelleContrat = (code: string): string =>
+    types.find((t) => t.code === code)?.libelle ?? (code === "INTERIM" ? "Intérim" : code);
+  const libelleService = (r: Row): string => {
+    const a = atelierNom(r.atelier_id);
+    if (!a) return "";
+    return r.regroupement ? `${a} — ${r.regroupement}` : a;
+  };
   const cellText = (r: Row, key: ColKey): string => {
     switch (key) {
       case "type_contrat": return (agenceSet.has(r.type_contrat) ? `${r.type_contrat} intérim interim` : r.type_contrat).toLowerCase();
@@ -910,6 +911,8 @@ export default function PersonnelEditor({
   const gTerms = gq.trim().toLowerCase().split(/\s+/).filter(Boolean);
   // `ficheIncomplete` est définie au niveau du module (partagée avec LignePersonne) :
   // plus de piège d'ordre de déclaration (TDZ) pour le filtre « Incomplètes ».
+  // Déclarée AVANT doCreate, qui l'appelle (le React Compiler renonce sur une
+  // fonction utilisée avant sa déclaration).
   function passeFiltres(r: Row): boolean {
     // On compare au statut CALCULE (source de verite), pas au cache : evite
     // toute divergence quand la bascule quotidienne n'a pas encore ete faite.
@@ -925,24 +928,124 @@ export default function PersonnelEditor({
     }
     return true;
   }
-  const filtered = rows.filter(passeFiltres);
 
-  // Fiche tout juste créée (cf. doCreate) : si un filtre la masque, on les lève
-  // tous (une seule fois, à la création) ; puis défilement jusqu'à elle, une fois
-  // la liste redessinée, et surlignage 4 s.
-  const nouveauMasque = nouveauId !== null && !filtered.some((r) => r.id === nouveauId);
+  async function doCreate() {
+    setDup(null);
+    // Garde contre le double clic (2026-12-10) : la création enchaîne 3 à 4 appels
+    // (≈ 1 s) sans retour visible ; un 2e clic partait avant que la 1re fiche soit
+    // dans la liste — le contrôle d'homonyme ne la voyait pas — et créait un doublon.
+    if (creationEnCours.current) return;
+    creationEnCours.current = true;
+    setCreant(true);
+    setErreurCreation(null);
+    // La 1re periode de contrat prend la date d'arrivee comme date_debut, pour
+    // que l'historique de contrats et la vraie date d'entree partent du meme point.
+    const dateDebutContrat = dateArrivee || today;
+    const agenceSaisie = agenceSet.has(contrat) ? agence.trim() : "";
+    const r = await appelApiPersonnel("create", {
+      nom: nom.trim(), prenom: prenom.trim(), sexe, matricule, numero_badge: badge,
+      equipe_id: eq, atelier_id: at, type_contrat: contrat,
+      agence_interim: agenceSaisie,
+      date_arrivee: dateArrivee || today,
+      date_debut: dateDebutContrat,
+      date_livret_accueil: livret, pointure,
+    });
+    creationEnCours.current = false;
+    setCreant(false);
+    // Échec : le message reste DANS la modale (avant : 4 s dans l'en-tête, derrière
+    // la modale — « rien ne se passe », l'utilisateur recommençait).
+    if (!r.ok) { setErreurCreation(r.message); return; }
+    const j = r.data;
+    if (!j.row) { setErreurCreation("Réponse du serveur incomplète : rechargez la page avant de recréer la fiche."); return; }
+    // Fiche COMPLÈTE : l'API ne renvoie qu'une partie des colonnes, les autres
+    // valent leur défaut de création (pas de TP, pas de poste fixe, pas de départ).
+    const created: Row = {
+      ...(j.row as Row), atelier_id: at || null, regroupement: null, sexe: sexe || null, numero_badge: badge || null,
+      agence_interim: agenceSaisie || null,
+      date_livret_accueil: livret || null,
+      date_arrivee: dateArrivee || today,
+      date_debut: dateDebutContrat, contrat_debut: dateDebutContrat,
+      hasContrat: true,
+      agenceManquante: agenceSet.has(contrat) && !agenceSaisie,
+      commentaire: null, temps_partiel: false, tp_type: null, tp_config: null,
+      date_depart_prevu: null, motif_depart: null, poste_fixe_id: null,
+      accueils: {},
+    };
+    setRows((rs) => [...rs, created].sort(sortRows));
+    setNom(""); setPrenom(""); setSexe(""); setMatricule(""); setBadge("");
+    setEq(""); setAt(""); setContrat(codeDefautContrat); setAgence(""); setLivret(""); setPointure(""); setDateArrivee(todayStr());
+    setShowCreate(false);
+    // La fiche créée doit se VOIR (2026-10-20, revu 2026-12-10) : rangée au
+    // milieu de ~400 lignes, ou écartée par un filtre actif (service, équipe,
+    // recherche, statut « Actif » pour une arrivée future…), elle passait pour
+    // absente jusqu'au F5. Les filtres qui la masquent sont levés ICI, de façon
+    // synchrone (avant : dans un effet relisant une valeur du rendu précédent,
+    // et qui effaçait aussi le tri de l'URL) ; l'effet sur `nouveauId` la fait
+    // défiler jusqu'à l'écran et la surligne ; une annonce dit ce qui s'est passé.
+    const masquee = !passeFiltres(created);
+    if (masquee) {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+      setStatutFilter(""); setContratFilter(""); setAtelierFilter(""); setEquipeFilter(""); setIncompletFilter(false); setGq("");
+      pushUrl({ service: "", equipe: "", search: "", statut: "", fiche: false });
+    }
+    setAnnonce(`Fiche créée : ${created.nom} ${created.prenom}${masquee ? " — filtres levés pour l'afficher" : ""}.`);
+    setNouveauId(created.id);
+    // Plus de router.refresh() : la ligne est déjà dans l'état (useState(initial)
+    // ne serait pas remplacé) et toute navigation relit la page (aucun cache de
+    // navigation côté navigateur) — le refresh relisait tout pour rien.
+  }
+
+  function add() {
+    if (!nom.trim() || !prenom.trim()) return;
+    const key = normName(`${nom} ${prenom}`);
+    const matches = rows.filter((r) => normName(`${r.nom} ${r.prenom}`) === key);
+    if (matches.length) { setDup(matches); return; } // doublon -> on demande confirmation
+    doCreate();
+  }
+
+  // Valeur de tri d'une cellule : ce que l'écran AFFICHE (libellé du contrat, nom
+  // d'équipe, service…), dates en AAAA-MM-JJ (ordre chronologique).
+  function valeurTri(ligne: Row, key: string): ValeurTri {
+    const r = figees[ligne.id] ?? ligne;
+    switch (key) {
+      case "type_contrat": return libelleContrat(r.type_contrat);
+      case "matricule": return r.matricule;
+      case "numero_badge": return r.numero_badge;
+      case "nom": return r.nom;
+      case "prenom": return r.prenom;
+      case "sexe": return r.sexe;
+      case "equipe": return equipeNom(r.equipe_id);
+      case "atelier": return libelleService(r);
+      case "date_livret_accueil": return r.date_livret_accueil;
+      case "alerte": return alerte18(r, today)?.dateFin ?? null;
+      case "pointure": return r.pointure;
+      case "tp": return r.temps_partiel;
+      case "statut": return RANG_STATUT[statutALaDate(r, today)] ?? null;
+      case "commentaire": return r.commentaire;
+      default: return null;
+    }
+  }
+  const departage = (a: Row, b: Row) => departagerFigees(figees, a, b);
+  const visibles = rows.filter(passeFiltres);
+  // Tri choisi au clic sur un en-tête ; sans tri, l'ordre alphabétique d'origine.
+  // L'impression (tableau affiché) et l'Excel suivent cet ordre.
+  const filtered = tri ? trierAvecVidesEnFin(visibles, (r) => valeurTri(r, tri.col), tri.sens, departage) : visibles;
+
+  // Fiche tout juste créée (cf. doCreate, qui a déjà levé les filtres qui la
+  // masquaient) : défilement jusqu'à elle une fois la liste redessinée, surlignage
+  // 4 s, annonce effacée après 8 s.
   useEffect(() => {
     if (!nouveauId) return;
-    if (nouveauMasque) {
-      setStatutFilter(""); setContratFilter(""); setAtelierFilter(""); setEquipeFilter(""); setIncompletFilter(false); setGq("");
-      if (searchTimer.current) clearTimeout(searchTimer.current);
-      window.history.replaceState(null, "", pathname);
-    }
     const id = nouveauId;
     const tDefil = setTimeout(() => document.getElementById(ligneId(id))?.scrollIntoView({ block: "center", behavior: "smooth" }), 80);
     const tFin = setTimeout(() => setNouveauId(null), 4000);
     return () => { clearTimeout(tDefil); clearTimeout(tFin); };
   }, [nouveauId]);
+  useEffect(() => {
+    if (!annonce) return;
+    const t = setTimeout(() => setAnnonce(null), 8000);
+    return () => clearTimeout(t);
+  }, [annonce]);
 
   // Services / équipes RÉELLEMENT présents dans l'effectif : on n'offre pas un
   // filtre qui ne remonterait personne. (ateliers déjà bornés aux actifs côté page.)
@@ -970,7 +1073,70 @@ export default function PersonnelEditor({
     atelierFilter ? `Service ${ateliers.find((a) => a.id === atelierFilter)?.nom ?? ""}` : "Tous services",
     equipeFilter ? `Équipe ${equipes.find((e) => e.id === equipeFilter)?.nom ?? ""}` : "",
     gq ? `Recherche « ${gq} »` : "",
+    tri ? `Tri ${cols.find((c) => c.key === tri.col)?.label ?? tri.col} ${tri.sens === "asc" ? "croissant" : "décroissant"}` : "",
   ].filter(Boolean).join(" · ");
+
+  // Extraction Excel (2026-12-10) : MÊMES lignes (filtres + tri) et mêmes colonnes
+  // que l'impression. Les boutons / pastilles deviennent du texte : Abs. → départ
+  // prévu, ⚠ 18m → date de fin des 18 mois, Accueil → une colonne par accueil
+  // (date du OK). Dates en vraies dates Excel.
+  function celluleExcel(r: Row, key: ColKey): CelluleXlsx {
+    switch (key) {
+      case "type_contrat": return libelleContrat(r.type_contrat);
+      case "matricule": return r.matricule || null;
+      case "numero_badge": return r.numero_badge || null;
+      case "nom": return r.nom;
+      case "prenom": return r.prenom;
+      case "sexe": return r.sexe || null;
+      case "equipe": return equipeNom(r.equipe_id) || null;
+      case "atelier": return libelleService(r) || null;
+      case "date_livret_accueil": return r.date_livret_accueil ? { date: r.date_livret_accueil } : null;
+      case "absences":
+        return r.date_depart_prevu ? `${fmtDate(r.date_depart_prevu)}${r.motif_depart ? ` (${r.motif_depart})` : ""}` : null;
+      case "alerte": {
+        const a = alerte18(r, today);
+        return a ? { date: a.dateFin } : null;
+      }
+      case "pointure": return r.pointure || null;
+      case "tp": return r.temps_partiel ? "TP" : null;
+      case "statut": return libelleStatut(statutALaDate(r, today));
+      case "commentaire": return r.commentaire || null;
+      default: return null;
+    }
+  }
+  function exporterExcel() {
+    const colonnesX: { titre: string; largeur?: number }[] = [];
+    const valeurs: ((r: Row) => CelluleXlsx)[] = [];
+    for (const c of cols) {
+      if (c.key === "accueil") {
+        for (const a of accueils) {
+          colonnesX.push({ titre: `Accueil ${a.libelle}`, largeur: 14 });
+          valeurs.push((r) => {
+            const d = r.accueils ? r.accueils[a.id] : undefined;
+            return d ? { date: d } : null;
+          });
+        }
+        continue;
+      }
+      const titre = c.key === "absences" ? "Départ prévu" : c.key === "alerte" ? "Fin des 18 mois" : c.label;
+      colonnesX.push({ titre, largeur: LARGEUR_XLSX[c.key] ?? 10 });
+      const key = c.key;
+      valeurs.push((r) => celluleExcel(r, key));
+    }
+    const maintenant = new Date();
+    const heure = maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const octets = classeurXlsx({
+      nom: "Personnel",
+      titres: [
+        `Personnel — ${filtered.length} personne${filtered.length > 1 ? "s" : ""}`,
+        filtresImprimes,
+        `Extrait le ${maintenant.toLocaleDateString("fr-FR")} à ${heure}`,
+      ],
+      colonnes: colonnesX,
+      lignes: filtered.map((r) => valeurs.map((v) => v(r))),
+    });
+    telechargerFichier(octets, `${nomFichierSur(`Personnel ${today} ${heure.replace(":", "h")}`)}.xlsx`, TYPE_XLSX);
+  }
   const tableStyle: React.CSSProperties = { width: "100%", tableLayout: "fixed", margin: 0, borderCollapse: "collapse" };
 
   // Actions passées à chaque ligne. Perf (React Compiler, 2026-09-28) : leur
@@ -1063,7 +1229,7 @@ export default function PersonnelEditor({
 
         <div className="hb-l2">
           {canEdit && (
-            <button type="button" className="btn-sm" style={{ width: "auto", margin: 0, whiteSpace: "nowrap" }} onClick={() => setShowCreate(true)} title="Ajouter une personne">
+            <button type="button" className="btn-sm" style={{ width: "auto", margin: 0, whiteSpace: "nowrap" }} onClick={() => { setErreurCreation(null); setShowCreate(true); }} title="Ajouter une personne">
               ＋ Ajouter
             </button>
           )}
@@ -1071,6 +1237,11 @@ export default function PersonnelEditor({
             <button type="button" className="btn-sm btn-ghost" style={{ width: "auto", margin: 0, whiteSpace: "nowrap" }} onClick={openMerge} title="Fusionner les 2 personnes sélectionnées">
               🔗 Fusionner
             </button>
+          )}
+          {annonce && (
+            <span role="status" style={{ padding: "3px 10px", fontSize: 12, fontWeight: 700, color: "#166534", background: "#dcfce7", border: "1px solid #86efac", borderRadius: 999, whiteSpace: "nowrap" }}>
+              ✓ {annonce}
+            </span>
           )}
           <span className="hb-fin">
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1090,7 +1261,7 @@ export default function PersonnelEditor({
                   type="button"
                   className={incompletFilter ? "seg active" : "seg"}
                   onClick={() => chooseFiche(true)}
-                  title="Fiches sans contrat dans Cycle de vie"
+                  title="Fiches sans contrat dans l'Historique"
                 >
                   ⚠ Incomplètes
                 </button>
@@ -1113,7 +1284,23 @@ export default function PersonnelEditor({
         {/* 2e ligne de filtres : Service (atelier) et Équipe ; à gauche, sous
             « Ajouter », l'imprimante (tableau tel qu'il est filtré). */}
         <div className="hb-l2">
-          <ImpressionPersonnel cadre={cadreImpression} />
+          <span style={{ display: "inline-flex", gap: 6 }}>
+            <ImpressionPersonnel cadre={cadreImpression} />
+            <button
+              type="button"
+              onClick={exporterExcel}
+              title="Extraire en Excel le tableau tel qu'il est filtré et trié"
+              aria-label="Extraire en Excel"
+              style={{
+                width: 30, height: 30, boxSizing: "border-box", flex: "none",
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                margin: 0, padding: 0, lineHeight: 1,
+                border: "1px solid var(--border)", borderRadius: 8, background: "#fff", color: "#107c41", cursor: "pointer",
+              }}
+            >
+              <ExcelIcon size={18} />
+            </button>
+          </span>
           <span className="hb-fin">
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Service</span>
@@ -1159,6 +1346,17 @@ export default function PersonnelEditor({
                   <div style={{ display: "flex", gap: 3, justifyContent: "center", textTransform: "none", letterSpacing: 0 }}>
                     {accueils.map((a) => <span key={a.id} style={{ width: 30, fontSize: 9, textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.libelle}</span>)}
                   </div>
+                </th>
+              ) : COLS_TRIABLES.includes(c.key) ? (
+                <th
+                  key={c.key}
+                  onClick={() => chooseTri(c.key)}
+                  aria-sort={tri?.col === c.key ? (tri.sens === "asc" ? "ascending" : "descending") : "none"}
+                  title={`Trier par ${c.label}${tri?.col === c.key ? (tri.sens === "asc" ? " (décroissant au prochain clic)" : " (croissant au prochain clic)") : ""}`}
+                  style={{ whiteSpace: "nowrap", cursor: "pointer", userSelect: "none", ...(TIGHT.has(c.key) ? tightPad : {}), ...(tri?.col === c.key ? { color: "#1d4ed8" } : {}) }}
+                >
+                  {c.label}
+                  {tri?.col === c.key && <span aria-hidden="true" style={{ fontSize: 9, marginLeft: 3 }}>{tri.sens === "asc" ? "▲" : "▼"}</span>}
                 </th>
               ) : <th key={c.key} style={{ whiteSpace: "nowrap", ...(TIGHT.has(c.key) ? tightPad : {}) }}>{c.label}</th>)}
               {(canEdit || canRgpd) && <th className="pers-col-actions" />}
@@ -1426,9 +1624,14 @@ export default function PersonnelEditor({
                 <input value={pointure} maxLength={5} onChange={(e) => setPointure(e.target.value)} placeholder="42" />
               </div>
             </div>
+            {erreurCreation && (
+              <div role="alert" style={{ marginTop: 12, background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: "8px 10px", fontSize: 13, color: "#991b1b" }}>
+                <strong>Fiche non créée.</strong> {erreurCreation}
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
-              <button type="button" className="btn-sm btn-ghost" onClick={() => setShowCreate(false)} style={{ width: "auto" }}>Annuler</button>
-              <button type="button" onClick={add} disabled={!nom.trim() || !prenom.trim()} className="btn-sm" style={{ width: "auto" }} title="Créer la personne">＋ Créer</button>
+              <button type="button" className="btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={creant} style={{ width: "auto" }}>Annuler</button>
+              <button type="button" onClick={add} disabled={creant || !nom.trim() || !prenom.trim()} className="btn-sm" style={{ width: "auto" }} title="Créer la personne">{creant ? "Création…" : "＋ Créer"}</button>
             </div>
         </ModaleDeplacable>
       )}
@@ -1454,13 +1657,13 @@ export default function PersonnelEditor({
             </ul>
             <div style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "8px 10px", fontSize: 13, color: "#78350f" }}>
               <strong>Règle&nbsp;:</strong>{" "}
-              on réactive l&apos;ancien profil (bouton <em>Actif/Parti</em>{" "}
-              sur sa ligne) plutôt que de créer deux fois la même personne. Cela évite les
+              on réactive l&apos;ancien profil (pastille <em>Statut</em> de sa ligne, qui ouvre{" "}
+              son <em>Historique</em> : nouveau contrat) plutôt que de créer deux fois la même personne. Cela évite les
               doublons et conserve l&apos;historique, la matrice de polyvalence et le planning.
             </div>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
               <button type="button" className="btn-sm" onClick={() => setDup(null)} style={{ width: "auto" }}>Annuler (recommandé)</button>
-              <button type="button" className="btn-sm btn-ghost" onClick={doCreate} style={{ width: "auto" }}>Créer quand même</button>
+              <button type="button" className="btn-sm btn-ghost" onClick={doCreate} disabled={creant} style={{ width: "auto" }}>Créer quand même</button>
             </div>
         </ModaleDeplacable>
       )}

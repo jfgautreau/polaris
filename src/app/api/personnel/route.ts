@@ -9,6 +9,7 @@ import { normaliseNom, normalisePrenom } from "@/lib/noms";
 import { messageErreur } from "@/lib/erreurs";
 import { verifierFksSite, verifierIdSite } from "@/lib/verifier-site";
 import { syncPersonneFromPeriodes, syncPersonneTP } from "@/lib/personne-reflets";
+import { messageDoublonPersonne } from "@/lib/fusion-personnes";
 
 // POST /api/personnel { op, ... }
 // Saisie inline du personnel. Ecriture admin (RLS personne).
@@ -182,7 +183,18 @@ export async function POST(req: NextRequest) {
         date_fin: orNull(s(body.date_fin)),
         site_id,
       });
-      if (periodeErr) throw periodeErr;
+      if (periodeErr) {
+        // Pas de fiche orpheline (2026-12-10) : l'écran ne l'affiche pas (réponse
+        // en erreur), l'utilisateur recommence… et crée un doublon. On défait
+        // la fiche : un nouvel essai repart de zéro.
+        const { error: annulErr } = await supabase.from("personne").delete().eq("id", created.id).eq("site_id", site_id);
+        if (annulErr) {
+          return NextResponse.json({
+            error: `Fiche créée SANS contrat (${messageErreur(periodeErr) ?? periodeErr.message}) et non annulée : rechargez la page et complétez son historique plutôt que de la recréer.`,
+          }, { status: 500 });
+        }
+        throw periodeErr;
+      }
       return NextResponse.json({ ok: true, row: data });
     }
 
@@ -624,7 +636,10 @@ export async function POST(req: NextRequest) {
     // ne sont pas des refus d'acces et meritent 400/409 avec un message clair.
     // Cf. lib/erreurs.ts qui traduit les codes en francais.
     const err = e as { message?: string; details?: string | null; hint?: string | null; code?: string };
-    const msg = messageErreur({ code: err?.code, message: err?.message ?? "Erreur", details: err?.details ?? null })
+    // Conflit d'unicité : dire QUELLE donnée est en double (matricule déjà porté
+    // par une fiche — souvent une ancienne fiche « Parti » masquée par un filtre).
+    const msg = messageDoublonPersonne({ code: err?.code, message: err?.message, details: err?.details ?? null })
+      ?? messageErreur({ code: err?.code, message: err?.message ?? "Erreur", details: err?.details ?? null })
       ?? err?.message
       ?? "Erreur";
     const code = err?.code ?? "";

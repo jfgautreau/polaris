@@ -188,7 +188,7 @@ export default function CycleDeVieModal({
       <div className="mdd-drag" style={{ cursor: "move" }}>
         <div className="toolbar" style={{ justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h2 style={{ margin: 0 }}>Cycle de vie — {personne.label}</h2>
+            <h2 style={{ margin: 0 }}>Historique — {personne.label}</h2>
             <span
               style={{
                 background: c.bg,
