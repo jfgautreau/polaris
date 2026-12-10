@@ -39,8 +39,8 @@ export default function AffichageBarre({
   debutIso: string;
   finIso: string;
   estCourant: boolean;
-  // Mode « semaine entière » (ouvert depuis le Planning) : lundi affiché, et lien
-  // de retour vers le Planning sur cette semaine.
+  // Ouvert depuis le Planning (`?semaine=<lundi>`) : lien de retour vers le
+  // Planning sur cette semaine.
   semaine?: string | null;
   retourPlanning?: string | null;
   // Filtres du Planning (quart, équipe…) à conserver en changeant de semaine.
@@ -51,11 +51,12 @@ export default function AffichageBarre({
   const router = useRouter();
   const pathname = usePathname();
 
-  // Navigation de semaine : `?date` deplace le pivot de la fenetre d'affichage
-  // (cf. joursDeFenetre). ± 7 jours = semaine precedente / suivante ; « cette
-  // semaine » retire le parametre (retour au pivot = aujourd'hui).
+  // Navigation de semaine : `?date` choisit la semaine affichée (lundi →
+  // vendredi, + week-end s'il porte une affectation, cf. affichage-semaine.ts).
+  // ± 7 jours = semaine précédente / suivante ; « cette semaine » retire le
+  // paramètre (retour à la semaine d'aujourd'hui).
   const pivot = new Date(pivotIso + "T00:00");
-  // En mode semaine entière, on reste calé sur les lundis (`?semaine`) et l'on
+  // Ouvert depuis le Planning, on reste calé sur les lundis (`?semaine`) et l'on
   // REMPLACE l'entrée d'historique : le bouton Précédent du navigateur ramène au
   // Planning, pas à la semaine d'avant.
   const allerA = (iso: string | null) => {
@@ -111,7 +112,7 @@ export default function AffichageBarre({
           </button>
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1.2, minWidth: 120 }}>
             <span style={{ fontSize: 15, fontWeight: 700, whiteSpace: "nowrap" }}>
-              {semaine ? `S${isoWeekNumber(pivot)} · ` : ""}{jjmm(debutIso)} → {jjmm(finIso)}
+              S{isoWeekNumber(pivot)} · {jjmm(debutIso)} → {jjmm(finIso)}
             </span>
             {estCourant ? (
               <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 600 }}>Semaine en cours</span>

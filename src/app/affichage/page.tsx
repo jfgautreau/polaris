@@ -5,6 +5,7 @@ import { getNomApplication } from "@/lib/nom-application-server";
 import Link from "next/link";
 import SelectionServices from "./SelectionServices";
 import { filtresRetour, lienPlanning } from "@/lib/retour-planning";
+import { aujourdhuiDans } from "@/lib/affichage-semaine";
 
 // Index des affichages couloir. Reserve aux droits "affichage". Deux usages :
 //   - cocher plusieurs services et les imprimer d'un coup (/affichage/impression) ;
@@ -28,6 +29,8 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
     .order("ordre_affichage").order("nom")
     .returns<Atelier[]>();
   const ateliers = data ?? [];
+  // Date de référence préremplie avec aujourd'hui (fuseau du site).
+  const aujourdhui = aujourdhuiDans(site.fuseau);
 
   return (
     <div className="container">
@@ -55,23 +58,23 @@ export default async function AffichageIndex({ searchParams }: { searchParams: P
           <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>&lsaquo;</span> {retour ? "Retour au Planning" : `Retour à ${nomApp}`}
         </Link>
       </div>
-      <p className="muted">Cochez les services à imprimer ensemble, ou ouvrez l&apos;écran TV d&apos;un service.</p>
+      <p className="muted">Cochez les services à imprimer ensemble, ou ouvrez l&apos;écran TV d&apos;un service. Affichée : la semaine de la date de référence, lundi → vendredi, + samedi / dimanche s&apos;ils portent une affectation.</p>
       <div className="card">
-        <SelectionServices ateliers={ateliers} retour={retour} />
+        <SelectionServices ateliers={ateliers} retour={retour} aujourdhui={aujourdhui} />
       </div>
 
       {/* Affichage par poste (2026-12-04) : la vue Par poste du Planning, imprimée
           pour la semaine de la date de référence, une feuille A4 paysage par quart. */}
       <h2 style={{ marginTop: 28 }}>Affichage par poste</h2>
-      <p className="muted">Cochez les services : pour la semaine de la date de référence, une page A4 paysage par quart, une rangée par place.</p>
+      <p className="muted">Cochez les services : pour la semaine de la date de référence (lundi → vendredi, + samedi / dimanche s&apos;ils portent une affectation), une page A4 paysage par quart, une rangée par place.</p>
       <div className="card">
         <SelectionServices
           ateliers={ateliers}
           retour={retour}
+          aujourdhui={aujourdhui}
           cible="/affichage/par-poste"
           ecranTv={false}
           consigne="Cochez les services à imprimer (A4 paysage, une page par quart de chaque service)."
-          titreDate="La semaine de cette date (vide = cette semaine)"
         />
       </div>
     </div>

@@ -8,7 +8,8 @@ import { actifLe, validitesDepuisLignes } from "@/lib/referentiel-validite";
 import { quartOuDefaut } from "@/lib/quarts";
 import { parseNumeros, libellePlace } from "@/lib/numeros-rotation";
 import { attribuerRangees, type Occupant, type Rangee } from "@/lib/planning-par-poste";
-import { parseJour, mondayOf, weekDays, isoWeekNumber } from "@/lib/week";
+import { parseJour, mondayOf, isoWeekNumber } from "@/lib/week";
+import { semaineDe, joursAffiches, aujourdhuiDans } from "@/lib/affichage-semaine";
 import { INTERIM_BG } from "@/lib/interim";
 import { filtresRetour } from "@/lib/retour-planning";
 import ImpressionAuto from "../impression/ImpressionAuto";
@@ -57,8 +58,10 @@ export default async function AffichageParPoste({
   await requireModule("affichage", "read");
   const sp = await searchParams;
   const site = await getCurrentSite();
-  const lundi = mondayOf(parseJour(sp.date));
-  const semaine = weekDays(lundi);
+  // Sans date : la semaine d'aujourd'hui, dans le fuseau du site.
+  const pivot = parseJour(sp.date ?? aujourdhuiDans(site.fuseau));
+  const lundi = mondayOf(pivot);
+  const semaine = semaineDe(pivot);
   const isos = semaine.map((d) => d.iso);
   const admin = getAdminClient();
 
@@ -130,7 +133,7 @@ export default async function AffichageParPoste({
 
     // Samedi / dimanche : seulement s'ils portent une affectation dans le service.
     const joursAffectes = new Set(placements.filter((r) => r.poste_id && postesIci.has(r.poste_id)).map((r) => r.jour));
-    const jours = semaine.filter((d, i) => i < 5 || joursAffectes.has(d.iso));
+    const jours = joursAffiches(semaine, joursAffectes);
 
     for (const q of quartsTries) {
       const ouverts = jours.map((d) => actif.has(`${q.code}:${d.iso}`));
@@ -183,7 +186,7 @@ export default async function AffichageParPoste({
 
   const maintenant = new Date();
   const edition = `Édité le ${maintenant.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" })} à ${maintenant.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" })}`;
-  const titreSemaine = `Semaine ${isoWeekNumber(lundi)} · du ${semaine[0].num} au ${semaine[6].num}`;
+  const titreSemaine = (jours: { num: string }[]) => `Semaine ${isoWeekNumber(lundi)} · du ${jours[0].num} au ${jours[jours.length - 1].num}`;
   const cell = "1px solid #cbd5e1";
 
   return (
@@ -216,7 +219,7 @@ export default async function AffichageParPoste({
                 <span style={{ background: f.quart.couleur ?? "#475569", color: "#fff", fontWeight: 700, fontSize: 13, padding: "2px 10px", borderRadius: 999 }}>
                   {f.quart.libelle}
                 </span>
-                <span style={{ fontSize: 14, fontWeight: 600 }}>{titreSemaine}</span>
+                <span style={{ fontSize: 14, fontWeight: 600 }}>{titreSemaine(f.jours)}</span>
               </div>
               <span style={{ fontSize: 11, color: "#475569" }}>
                 {site.nom} · {edition}

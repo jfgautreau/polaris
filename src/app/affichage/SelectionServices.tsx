@@ -20,9 +20,13 @@ export default function SelectionServices({
   cible = "/affichage/impression",
   ecranTv = true,
   consigne = "Cochez les services à imprimer (A3 portrait, une page par section de chaque service).",
-  titreDate = "Vide = aujourd'hui",
+  titreDate = "La semaine de cette date, du lundi au vendredi (+ samedi / dimanche s'ils portent une affectation)",
+  aujourdhui,
 }: {
   ateliers: { id: string; nom: string }[];
+  // Date du jour (aaaa-mm-jj, fuseau du site) : valeur initiale de la date de
+  // référence (2026-12-10), calculée côté serveur pour éviter un écart d'hydratation.
+  aujourdhui: string;
   retour?: string;
   cible?: string;
   ecranTv?: boolean;
@@ -30,7 +34,7 @@ export default function SelectionServices({
   titreDate?: string;
 }) {
   const [coches, setCoches] = useState<string[]>([]);
-  const [date, setDate] = useState("");
+  const [date, setDate] = useState(aujourdhui);
   const tous = coches.length === ateliers.length && ateliers.length > 0;
 
   const basculer = (id: string) =>

@@ -8,6 +8,7 @@ import { horaireTxt as horaireTxtShared, type MapsHoraire, type HorairePlace } f
 import { chargerNuitsAvant } from "@/lib/nuit-avant-data";
 import { INTERIM_BG } from "@/lib/interim";
 import { isoDate, isoWeekNumber, mondayOf, type Jour } from "@/lib/week";
+import { joursAffiches } from "@/lib/affichage-semaine";
 import FeuillesImpression from "./FeuillesImpression";
 import { FEUILLE_L, FEUILLE_H, ENTETE_H, PIED_H, ECART_H } from "./feuilles-impression";
 
@@ -16,12 +17,6 @@ type Site = { id: string; nom: string };
 type Quart = { code: string; libelle?: string; ordre?: number; creneau?: string | null };
 type Personne = { nom: string; prenom: string; type_contrat: string };
 
-// « Nouveau » à l'affichage (2026-11-05) : arrivé (début du 1er contrat, lu dans
-// contrat_periode — personne n'a plus de colonne d'arrivée depuis 0050) depuis
-// moins de 14 jours, ou arrivée à venir. Un intérimaire revenu avec un ancien
-// contrat garde sa première arrivée : il n'est pas nouveau.
-const NOUVEAU_JOURS = 14;
-const NOUVEAU_COULEUR = "#1e40af";
 // Motif d'absence affiché en clair (démasqué dans Param. RH) : ni le rouge de
 // « Absence », ni le violet du TP.
 const MOTIF_COULEUR = "#0f766e";
@@ -42,7 +37,10 @@ const isoDow = (iso: string) => {
 // Contenu « affichage TV » d'UN atelier, sans le cadre d'impression ni l'auto-
 // refresh : partagé entre l'écran TV live (`page.tsx`) et la page d'impression
 // « tous les plannings » (`../../impression`). `actions` reçoit la barre
-// (impression + logo) sur l'écran live ; vide sur la feuille imprimée.
+// (impression + logo) sur l'écran live ; vide sur la feuille imprimée. Elle est
+// construite avec le premier et le dernier jour réellement affichés.
+// `days` = les 7 jours de la semaine (`semaineDe`) : lundi → vendredi toujours
+// affichés, samedi / dimanche seulement avec une affectation (`joursAffiches`).
 export default async function AtelierPlanning({
   atelierRef,
   site,
@@ -54,7 +52,7 @@ export default async function AtelierPlanning({
   site: Site;
   quarts: Quart[];
   days: Jour[];
-  actions?: ReactNode;
+  actions?: (bornes: { debutIso: string; finIso: string }) => ReactNode;
 }) {
   const isos = days.map((d) => d.iso);
   const todayIso = isoDate(new Date());
@@ -145,7 +143,6 @@ export default async function AtelierPlanning({
   const tpCfgMap = new Map<string, TpCfg>(); // personne_id -> tp_config (temps partiel)
   const actMap = new Map<string, boolean>(); // `${quart}:${iso}`
   const byPerson = new Map<string, PlacementRow[]>(); // `${personne_id}:${iso}`
-  const openDays = new Set<string>();   // jours (iso) ouverts par l Ordonnancement
   const tpSet = new Set<string>();      // `${personne_id}:${iso}` bloque par temps partiel
   // Personnes affichées SANS aucune affectation poste sur la fenêtre, seulement pour
   // un motif démasqué (Formation…) : quart(s) de leur équipe ces jours-là, qui
@@ -338,15 +335,6 @@ export default async function AtelierPlanning({
     const isOpen = (_ligneId: string, quart: string, iso: string) =>
       actMap.has(`${quart}:${iso}`) ? actMap.get(`${quart}:${iso}`)! : false;
 
-    // Jours OUVERTS : au moins un quart actif ce jour-là (jour_quart). Auparavant
-    // conditionné à la présence d'une ligne ouverte — la nouvelle règle rend cette
-    // condition inutile puisque toutes les lignes sont visibles quand le quart l'est.
-    for (const iso of isos) {
-      for (const q of quarts) {
-        if (isOpen("", q.code, iso)) { openDays.add(iso); break; }
-      }
-    }
-
     // Index par personne et jour (tout le site : on ne sait qu'après qui est
     // affiché). Une personne affectée au moins une fois sur un poste de CE service
     // pendant la fenêtre forme le roster (2026-11-05), quel que soit son service
@@ -408,17 +396,6 @@ export default async function AtelierPlanning({
 
   // Personnes affichées, orphelins compris (découverts dans le bloc ci-dessus).
   const personIds = [...displayById.keys()];
-
-  // Arrivée = plus ancien début de contrat (contrat_periode, seule source depuis
-  // 0050). Lecture du site, sans liste d'ids dans l'URL ; fetchAll (> 1000 lignes).
-  const pArrivees = fetchAll<{ personne_id: string; date_debut: string | null }>(() =>
-    admin
-      .from("contrat_periode")
-      .select("personne_id, date_debut")
-      .eq("site_id", site.id)
-      .order("id")
-      .returns<{ personne_id: string; date_debut: string | null }[]>()
-  ).catch(() => [] as { personne_id: string; date_debut: string | null }[]); // signal secondaire : un échec ne casse pas l’écran
 
   // Absences des personnes affichées. Par défaut une simple mention « Absence »,
   // sans motif ; un motif que les RH ont DÉMASQUÉ (Param. RH, colonne « Motif
@@ -547,17 +524,20 @@ export default async function AtelierPlanning({
     });
   };
 
-  // Colonnes affichees : les jours OUVERTS par l'Ordonnancement (même vides — une
-  // journée ouverte doit se voir), PLUS les jours où au moins une personne
-  // affichée est placée. Ce second terme fait apparaître la feuille même quand
-  // l'atelier maison est FERMÉ ce jour-là mais que des gens sont prêtés ailleurs.
-  // `byPerson` couvre tout le site : seules comptent les personnes affichées.
-  const placementDays = new Set<string>();
+  // Colonnes affichées (2026-12-10) : TOUJOURS lundi → vendredi de la semaine ;
+  // samedi / dimanche seulement si une personne affichée y a une affectation —
+  // un poste (quart actif ce jour-là), ou une absence à motif affiché en clair
+  // (Formation…). Une absence masquée (« Absence ») ne suffit pas : les absences
+  // longues sont matérialisées samedi et dimanche compris, elles feraient
+  // apparaître le week-end chaque semaine. `byPerson` couvre tout le site :
+  // seules comptent les personnes affichées.
+  const joursAvecAffectation = new Set<string>();
   for (const [k, rows] of byPerson) {
-    if (rows.length && displayById.has(k.slice(0, k.indexOf(":")))) placementDays.add(k.slice(k.indexOf(":") + 1));
+    if (rows.length && displayById.has(k.slice(0, k.indexOf(":")))) joursAvecAffectation.add(k.slice(k.indexOf(":") + 1));
   }
-  const shownDays = days.filter((d) => openDays.has(d.iso) || placementDays.has(d.iso));
-  const noWork = shownDays.length === 0;
+  for (const abs of absByPerson.values())
+    for (const [iso, motif] of abs) if (motif) joursAvecAffectation.add(iso);
+  const shownDays = joursAffiches(days, joursAvecAffectation);
 
   // Liste des lignes : le roster entier — chacun y a au moins une affectation sur
   // un poste de ce service (cf. ROSTER). Les absences / TP des autres jours restent
@@ -602,25 +582,10 @@ export default async function AtelierPlanning({
   const apremList = personList.filter((p) => sectionsParPers.get(p.id)?.has("aprem"));
   const nuitList = personList.filter((p) => sectionsParPers.get(p.id)?.has("nuit"));
 
-  // Nouveaux : arrivée dans les NOUVEAU_JOURS derniers jours (ou à venir).
-  const seuilNouveau = isoDate(new Date(Date.now() - NOUVEAU_JOURS * 86400000));
-  const arrivee = new Map<string, string>();
-  {
-    const affiches = new Set(personIds);
-    for (const c of await pArrivees) {
-      if (!c.date_debut || !affiches.has(c.personne_id)) continue;
-      const d = arrivee.get(c.personne_id);
-      if (!d || c.date_debut < d) arrivee.set(c.personne_id, c.date_debut);
-    }
-  }
-  const estNouveau = (id: string) => (arrivee.get(id) ?? "") >= seuilNouveau;
-
-  // Numéro(s) de semaine ISO des jours affichés, en tête de chaque page imprimée
-  // (et à l'écran à côté du nom du service). Une fenêtre à cheval sur deux
-  // semaines affiche les deux.
-  const semaines = [...new Set(shownDays.map((d) => isoWeekNumber(new Date(d.iso + "T00:00"))))];
-  const libelleSemaine = semaines.length > 1 ? `Semaines ${semaines.join(" – ")}` : `Semaine ${semaines[0] ?? ""}`;
-  const periodeTxt = shownDays.length ? `du ${shownDays[0].num} au ${shownDays[shownDays.length - 1].num}` : "";
+  // Numéro de semaine ISO, en tête de chaque page imprimée (et à l'écran à côté
+  // du nom du service).
+  const libelleSemaine = `Semaine ${isoWeekNumber(new Date(shownDays[0].iso + "T00:00"))}`;
+  const periodeTxt = `du ${shownDays[0].num} au ${shownDays[shownDays.length - 1].num}`;
 
   const sections = [
     { titre: "Matin", liste: matinList, teinte: "#1e3a8a" },
@@ -635,8 +600,7 @@ export default async function AtelierPlanning({
       <span style={{ color: "#b45309", fontStyle: "italic" }}>(Service X)</span> = affecté à un autre service ·{" "}
       <span style={{ color: "#b91c1c" }}>Absence</span>{" "}
       · <span style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>Formation…</span> (motif affiché en clair){" "}
-      · <span style={{ color: "#3730a3" }}>TP</span> (temps partiel) ·{" "}
-      <span style={{ color: NOUVEAU_COULEUR, fontWeight: 700 }}>★ Nouveau</span> (arrivé depuis moins de 2 semaines).
+      · <span style={{ color: "#3730a3" }}>TP</span> (temps partiel).
     </>
   );
 
@@ -672,21 +636,12 @@ export default async function AtelierPlanning({
       <div className="noprint" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 14 }}>
           <h1 style={{ fontSize: 30, margin: 0 }}>{atelier.nom}</h1>
-          {!noWork && <span style={{ fontSize: 26, fontWeight: 800, color: "#111827" }}>{libelleSemaine}</span>}
+          <span style={{ fontSize: 26, fontWeight: 800, color: "#111827" }}>{libelleSemaine}</span>
           <span style={{ fontSize: 16, color: "#6b7280", fontWeight: 500 }}>{site.nom}</span>
         </div>
-        {actions}
+        {actions?.({ debutIso: shownDays[0].iso, finIso: shownDays[shownDays.length - 1].iso })}
       </div>
 
-      {noWork ? (
-        <div>
-          <h1 className="printonly" style={{ fontSize: 30, margin: "0 0 8px" }}>{atelier.nom}</h1>
-          <p className="muted" style={{ fontSize: 18, padding: 20 }}>
-            Aucun jour ouvert dans ce service sur la période affichée.
-            Vérifiez l’ouverture des lignes dans Ordonnancement.
-          </p>
-        </div>
-      ) : (
         <>
           {/* Tableaux empilés : Matin, Après-midi, puis Nuit (seulement si des
               personnes y travaillent). Une personne figure dans chaque section où
@@ -741,7 +696,6 @@ export default async function AtelierPlanning({
                   <tbody>
                     {liste.map((p) => {
                       const interim = agenceSet.has(p.type_contrat);
-                      const nouveau = estNouveau(p.id);
                       return (
                         <tr key={p.id}>
                           {/* Nom trop long pour la colonne : le prénom passe à la ligne
@@ -749,10 +703,8 @@ export default async function AtelierPlanning({
                               d'un bloc ; seul un nom à lui seul trop long se coupe. */}
                           <td
                             className="aff-nom"
-                            style={{ border: cellBorder, fontWeight: nouveau ? 700 : 600, color: nouveau ? NOUVEAU_COULEUR : undefined, overflowWrap: "anywhere", lineHeight: 1.25 }}
-                            title={nouveau ? "Nouveau : arrivé depuis moins de 2 semaines" : undefined}
+                            style={{ border: cellBorder, fontWeight: 600, overflowWrap: "anywhere", lineHeight: 1.25 }}
                           >
-                            {nouveau && <span aria-label="Nouveau" style={{ marginRight: 4 }}>★</span>}
                             <span
                               style={{
                                 background: interim ? INTERIM_BG : undefined,
@@ -785,7 +737,6 @@ export default async function AtelierPlanning({
             </section>
           ))}
         </>
-      )}
 
       <div className="noprint" style={{ marginTop: 14, fontSize: 14, color: "#6b7280" }}>{legende}</div>
     </FeuillesImpression>

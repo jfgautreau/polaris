@@ -3,7 +3,7 @@ import { getCurrentSite } from "@/lib/current-site";
 import { requireModule } from "@/lib/permissions";
 import { getQuartsC } from "@/lib/refdata";
 import { parseJour } from "@/lib/week";
-import { getFenetreAffichage, joursDeFenetre } from "@/lib/parametres";
+import { semaineDe, aujourdhuiDans } from "@/lib/affichage-semaine";
 import AtelierPlanning from "../atelier/[atelier]/AtelierPlanning";
 import ImpressionAuto from "./ImpressionAuto";
 import { filtresRetour } from "@/lib/retour-planning";
@@ -23,10 +23,11 @@ export default async function ImpressionTousLesPlannings({
 }) {
   await requireModule("affichage", "read");
   const sp = await searchParams;
-  const fen = await getFenetreAffichage();
-  const days = joursDeFenetre(fen, parseJour(sp.date));
-
   const site = await getCurrentSite();
+  // La semaine de la date de référence (2026-12-10) : lundi → vendredi, + samedi /
+  // dimanche s'ils portent une affectation (AtelierPlanning). Sans date : la
+  // semaine d'aujourd'hui, dans le fuseau du site.
+  const days = semaineDe(parseJour(sp.date ?? aujourdhuiDans(site.fuseau)));
   const quarts = await getQuartsC();
 
   const admin = getAdminClient();
