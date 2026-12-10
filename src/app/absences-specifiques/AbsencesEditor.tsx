@@ -138,6 +138,7 @@ export default function AbsencesEditor({
     const p = new URLSearchParams();
     if (fNom) p.set("search", fNom);
     if (fAtelier) p.set("atelier", fAtelier);
+    if (fEquipe) p.set("equipe", fEquipe);
     const qs = p.toString();
     return qs ? `/planning?${qs}` : "/planning";
   })();

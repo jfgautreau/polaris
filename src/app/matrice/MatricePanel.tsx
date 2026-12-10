@@ -126,7 +126,7 @@ export default function MatricePanel({
             title="Intitulés de poste verticaux ou inclinés"
           />
           <span className="hb-fin">
-            <AtelierEquipeFiltres base="/matrice" ateliers={ateliers} equipes={equipes} atelier={atelier} equipe={equipe} />
+            <AtelierEquipeFiltres base="/matrice" conserver={["search", "cond"]} ateliers={ateliers} equipes={equipes} atelier={atelier} equipe={equipe} />
             <ConducteurFiltre />
           </span>
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { moisStr, monthLabel } from "@/lib/week";
 
 const MOIS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
@@ -15,7 +15,13 @@ export default function OrdoMonthNav({
   month0: number;
 }) {
   const router = useRouter();
-  const go = (y: number, m: number) => router.push(`${base}?mois=${moisStr(y, m)}`);
+  const sp = useSearchParams();
+  // Ne remplace que le mois : les autres filtres (service des rapports Bilans) restent.
+  const go = (y: number, m: number) => {
+    const p = new URLSearchParams(sp.toString());
+    p.set("mois", moisStr(y, m));
+    router.push(`${base}?${p.toString()}`);
+  };
 
   const years = [year - 1, year, year + 1];
   const prev = month0 === 0 ? [year - 1, 11] : [year, month0 - 1];

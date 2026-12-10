@@ -538,7 +538,7 @@ export default function HabilitationsList({
             </div>
           )}
           <span className="hb-fin">
-            <AtelierEquipeFiltres base="/habilitations" ateliers={ateliers} equipes={equipes} atelier={atelier} equipe={equipe} />
+            <AtelierEquipeFiltres base="/habilitations" conserver={["search", "cond"]} ateliers={ateliers} equipes={equipes} atelier={atelier} equipe={equipe} />
             <ConducteurFiltre />
           </span>
         </div>
