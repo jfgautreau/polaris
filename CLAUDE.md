@@ -37,7 +37,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
    Pour de la *donnée* seulement, un script Node lisant `SUPABASE_SERVICE_ROLE_KEY` de
    `.env.local` est acceptable (simulation d'abord, écriture après accord).
    Projet Supabase : ref `stcxlsmmnplxpirrnefm`, eu-west-3.
-   Dernière migration appliquée : `0099` (`motif_couleur_texte`, 2026-11-27 : `motif_absence.couleur_texte`, NULL = automatique) ; avant elle `0098` (`motif_masque_affichage`, 2026-11-27 : `motif_absence.masque_affichage`, défaut true) ; avant elle `0097` (`gpec`, 2026-11-25 : trois tables nouvelles `gpec_*`, aucune table existante modifiée) ; avant elle `0096` (`accueil_nouveaux`, 2026-11-23) ; avant elle `0095`
+   Dernière migration appliquée : `0100` (`formation_poste`, 2026-12-10 : `motif_absence.formation_poste`, `horaire_exception.poste_id` — « Formation atelier ») ; avant elle `0099` (`motif_couleur_texte`, 2026-11-27 : `motif_absence.couleur_texte`, NULL = automatique) ; avant elle `0098` (`motif_masque_affichage`, 2026-11-27 : `motif_absence.masque_affichage`, défaut true) ; avant elle `0097` (`gpec`, 2026-11-25 : trois tables nouvelles `gpec_*`, aucune table existante modifiée) ; avant elle `0096` (`accueil_nouveaux`, 2026-11-23) ; avant elle `0095`
    (`site_nom_application`, 2026-11-10) et `0094`
    (`placement_mise_en_page`, 2026-11-05) et `0093`
    (`export_interim` : atelier.couleur, parametre_rh, export_interim_photo) et `0092` (durcissement sécurité, audit du 2026-11-03). Toute nouvelle policy RLS s'écrit
@@ -271,6 +271,9 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   Placement remplace une affectation d'un autre quart en UNE écriture (`remplacer: true`), jamais « retirer puis
   poser ». Alertes : encadré orange + pastille « coupure » (Planning), statut « ⚠ coupure 11 h » et encadré
   (Placement), « ⚠ 11 h » (PDF Manager seul). Un changement d'horaire au Référentiel n'est pas bloqué.
+  Refus au Planning (2026-12-10) : bandeau fixe bas d'écran (l'ancien message était caché sous les en-têtes figés)
+  + modale « Coupure de 11 h » (vue Par nom, saisie et glisser-déposer) qui propose l'horaire : `/cell` et `/move`
+  acceptent `horaire: {debut, fin}`, enregistré AVANT l'affectation et rétabli si elle échoue (`coupure-horaire.ts`).
 - **Glisser-déposer** (Planning) : `/move` déplace poste / NT / TP réel vers une case
   **vide** (409 si occupée), insertion cible avant suppression source, habilitation de la
   personne d'arrivée → 428 + forçage.
@@ -315,6 +318,8 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   et `margin-top: 18px` (annuler par `margin: 0` dans une rangée d'icônes) ; `.navlink`
   porte un padding qui casse une taille fixe. Boutons icône côte à côte :
   `boxSizing: border-box`, `padding: 0`, `margin: 0`, `lineHeight: 1`.
+- **Champs date** : un clic n'importe où ouvre le calendrier (`OuvertureCalendrier`, écouteur global en capture
+  monté dans `layout.tsx`, `showPicker()`) ; `data-sans-calendrier` pour l'exclure ; `time` non concerné.
 - **Pièges React** : ne jamais définir un composant dans un autre (perte de focus) ; un
   `<select>` contrôlé ne se sérialise pas de façon fiable dans un `<form action>` → poster
   en JSON ; jamais d'`<input type="color">` (palette de pastilles) ; ne pas cibler un libellé
@@ -407,7 +412,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   `BANDE_H` décale tous les en-têtes figés) ; `»` écrit chaque jour sur son quart et
   saute un poste hors cycle. Jours de semaine toujours affichés (jour fermé = message fusionné). Bilan : Besoin / Présent / Delta, catégories,
   ligne **poste au choix** (menu, `localStorage planning.bilanPoste`, présents / effectif du poste sur le quart), Alertes. Bascule
-  Conducteurs (`?cond=1`). Pendule 🕐 (horaire + commentaire, `horaire_exception` ; son `»`
+  Conducteurs (`?cond=1`) et **Managers** (`?mgr=1`, 2026-12-10 : poste fixe `manager` ou placé sur un poste `manager` dans les 3 semaines ; union avec Conducteurs). **Multi-sélection** Service / Équipe par Ctrl+clic (`atelier=a,b`, `equipe=a,b`, `src/lib/planning-filtres.ts`, ≤ 20) : le serveur suit l'union ; quart déduit, « Suivre l'équipe » et `»` du jour exigent UNE équipe ; le menu ne reporte que la première valeur. **Intérim F/H** au Planning seul (`planning-interim.ts`) : femme = gris, homme ou sexe vide = jaune ; ailleurs tout reste jaune. Pendule 🕐 (horaire + commentaire, `horaire_exception` ; son `»`
   recopie l'horaire sur les mêmes jours cibles que `»`, jours postés → postés, Formation →
   Formation, remplace après confirmation, op `save-many`),
   recopie `»` (règles `src/lib/planning-recopie.ts` : postes, NT et — par le `»` d'UNE personne seulement, 2026-11-27 — absences ; écrasent les affectations (poste, NT) mais jamais une AUTRE absence ni un TP ; le `»` d'un jour reste postes + NT ;
@@ -450,7 +455,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   Contrat et Statut = résultantes ouvrant `CycleDeVieModal` ; fiche incomplète = aucun
   contrat ou agence manquante ; **reflets du contrat** (`type_contrat`, agence, dates) recalculés
   par `src/lib/personne-reflets.ts` — toute écriture de `contrat_periode` hors de
-  `/api/personnel` (fusion de doublons…) doit l'appeler (`statut` seul est un trigger, L62) ; engrenage unique (commentaire, poste fixe, RGPD) ; **imprimante** (2026-12-04, `ImpressionPersonnel`) : tableau filtré, champs remplacés par leur texte au `beforeprint` ;
+  `/api/personnel` (fusion de doublons…) doit l'appeler (`statut` seul est un trigger, L62) ; engrenage unique (commentaire, poste fixe, RGPD) ; **imprimante** (2026-12-04, `ImpressionPersonnel`) : tableau filtré, champs remplacés par leur texte au `beforeprint` ; **Excel** à côté (2026-12-10, mêmes lignes et colonnes) ; **tri par en-tête** (`?tri=&sens=`, `personnel-tri.ts`, vides en fin) ; « Cycle de vie » s'appelle **« Historique »** à l'écran (fichiers inchangés) ; fusion : les colonnes uniques (matricule) sont écrites APRÈS la suppression du doublon (`fusion-personnes.ts`) ;
   recherche multi-colonnes ; filtres dans l'URL. **Colonne Accueil** (0096, 2026-11-23) : une
   pastille par accueil actif de Param. RH (table `accueil`, libellés libres, aucun lien avec les
   services), entre « ⚠ 18m » et « Point. » ; OK = `personne.accueils[accueil_id] = date`, op `accueil`
@@ -537,8 +542,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   classées par `creneau`, une personne dans **chaque** section où elle est affectée ici (ligne = semaine entière) ;
   absence = « Absence » sans motif, sauf motif démasqué dans Param. RH (colonne « Motif masqué », `motif_absence.masque_affichage`, 0098) : libellé du motif + horaire de la pendule (en gras) + commentaire (pendule, à défaut `absence.commentaire` de la période) ;
   `?semaine=<lundi>` **Affichage par poste** (2026-12-04, `/affichage/par-poste`, section sous l'Affichage couloir de l'index) : vue Par poste imprimée, semaine de la date de référence, une feuille A4 paysage par service × quart (`attribuerRangees`), places tenues / besoin ; (ex-lien TV du Planning, 2026-11-27 ; depuis le 2026-12-04 la TV du Planning, toujours visible, ouvre l'index `/affichage?retour=<filtres>` : « ‹ Retour au Planning » rend ses filtres, `retour` suit impression et écran TV, `src/lib/retour-planning.ts`) = semaine entière, flèches S−1 / S+1 en `router.replace`, bouton « ‹ Planning » qui rend les filtres reçus dans `retour` (quart, équipe, vue…) ;
-  « ★ » + nom bleu = arrivée (plus ancien `contrat_periode.date_debut` — `personne.date_arrivee` n’existe plus depuis 0050) depuis < 14 jours ; fenêtre relative ou absolue
-  (`getFenetreAffichage`, `joursDeFenetre`) ; impression A3 portrait, **une feuille par section**,
+  plus aucune mention des nouveaux (étoile retirée le 2026-12-10) ; **semaine de la date de référence** (date du jour par défaut), lundi → vendredi + samedi / dimanche s'ils portent une affectation (`src/lib/affichage-semaine.ts`) — la fenêtre de Param. RH n'est plus lue ; impression A3 portrait, **une feuille par section**,
   toutes à l'échelle de la plus chargée (même police, mêmes colonnes, blanc en bas ; 2026-12-03, `FeuillesImpression`), numéro de semaine en gros en tête de page. **Mise à jour
   économe** (2026-10-14, `MiseAJourEconome`) : toutes les 5 min, la server action
   `versionDonnees` (`src/app/affichage/actions.ts`, dernier id d'`audit_log` du site) ;
