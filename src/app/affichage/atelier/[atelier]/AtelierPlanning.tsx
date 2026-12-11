@@ -9,6 +9,7 @@ import { chargerNuitsAvant } from "@/lib/nuit-avant-data";
 import { INTERIM_BG } from "@/lib/interim";
 import { isoDate, isoWeekNumber, mondayOf, type Jour } from "@/lib/week";
 import { joursAffiches } from "@/lib/affichage-semaine";
+import { casesDifferentes } from "@/lib/syntheses-export";
 import FeuillesImpression from "./FeuillesImpression";
 import { FEUILLE_L, FEUILLE_H, ENTETE_H, PIED_H, ECART_H } from "./feuilles-impression";
 
@@ -469,6 +470,39 @@ export default async function AtelierPlanning({
   const colBg = (iso: string) => (iso === todayIso ? AUJOURDHUI : undefined);
   const cellBorder = "1px solid #d9dce1";
 
+  // Gras des horaires (décision du 2026-12-11) : un horaire est en gras s'il
+  // diffère de l'horaire LE PLUS FRÉQUENT de la personne sur les jours affichés
+  // de la semaine (2 matins + 1 après-midi → l'après-midi en gras), quelle que soit
+  // son origine (poste, place, pendule…). Même règle que le PDF des agences
+  // (`casesDifferentes` ; jour sans horaire jamais compté ; égalité → le premier
+  // horaire rencontré fait la norme). Fixé avant le rendu (`grasParPers`).
+  const texteHoraireDuJour = (personId: string, iso: string): string => {
+    const rows = byPerson.get(`${personId}:${iso}`) ?? [];
+    if (rows.length)
+      return rows
+        .filter((r) => r.poste_id)
+        .map((r) => horaireTxt(personId, r.poste_id!, r.quart_code, iso, r.numero_rotation))
+        .filter(Boolean)
+        .join(" | ");
+    // Absence à motif affiché en clair : l'horaire saisi à la pendule.
+    if (absByPerson.get(personId)?.get(iso)) {
+      const exc = excMap.get(`${personId}:${iso}`);
+      return exc?.debut || exc?.fin ? `${exc.debut ?? "?"}-${exc.fin ?? "?"}` : "";
+    }
+    return "";
+  };
+  const grasParPers = new Map<string, Set<string>>();
+  const horaireDifferent = (personId: string, iso: string): boolean => {
+    let g = grasParPers.get(personId);
+    if (!g) {
+      const textes = shownDays.map((d) => texteHoraireDuJour(personId, d.iso));
+      const diff = casesDifferentes(textes);
+      g = new Set(shownDays.filter((_, i) => diff[i]).map((d) => d.iso));
+      grasParPers.set(personId, g);
+    }
+    return g.has(iso);
+  };
+
   // Cellule vue "par nom" : sur quel poste cette personne est placee ce jour-la.
   // Poste d'un AUTRE atelier -> annotation « (Atelier X) » sous le nom du poste.
   const cellNom = (personId: string, iso: string) => {
@@ -491,7 +525,7 @@ export default async function AtelierPlanning({
             <div style={{ lineHeight: 1.2 }}>
               <div style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>{motif}</div>
               {posteForm && <div style={{ fontWeight: 600 }}>{posteForm}</div>}
-              {h && <div style={{ color: "#1d4ed8", fontSize: 14, fontWeight: 800 }}>{h}</div>}
+              {h && <div style={{ color: "#1d4ed8", fontSize: 14, fontWeight: horaireDifferent(personId, iso) ? 800 : undefined }}>{h}</div>}
               {cmt && <div style={{ color: "#6b7280", fontStyle: "italic", fontSize: 12 }}>{cmt}</div>}
             </div>
           );
@@ -509,9 +543,9 @@ export default async function AtelierPlanning({
       const distant = info && info.atelierId !== atelier.id;
       const h = horaireTxt(personId, r.poste_id, r.quart_code, iso, r.numero_rotation);
       const cmt = commentTxt(personId, iso);
-      // Horaire modifié à la pendule du Planning (exception du jour) : en gras.
-      const exc = excMap.get(`${personId}:${iso}`);
-      const modifie = !!(exc?.debut || exc?.fin);
+      // En gras : horaire différent de l'horaire le plus fréquent de la personne
+      // dans la semaine (2026-12-11, `horaireDifferent`).
+      const modifie = horaireDifferent(personId, iso);
       return (
         <div key={i} style={{ lineHeight: 1.2, marginBottom: i < rows.length - 1 ? 6 : 0 }}>
           <div style={{ fontWeight: 600 }}>{info?.nom ?? "?"}</div>
@@ -593,7 +627,7 @@ export default async function AtelierPlanning({
   const legende = (
     <>
       Légende : <span style={{ background: INTERIM_BG, padding: "0 6px" }}>Intérimaire</span>{" "}
-      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu (<strong>en gras</strong> = horaire modifié) ·{" "}
+      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu (<strong>en gras</strong> = horaire différent du reste de la semaine) ·{" "}
       <span style={{ color: "#b45309", fontStyle: "italic" }}>(Service X)</span> = affecté à un autre service ·{" "}
       <span style={{ color: "#b91c1c" }}>Absence</span>{" "}
       · <span style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>Formation…</span> (motif affiché en clair){" "}
