@@ -53,7 +53,7 @@ placement journalier, habilitations, visites médicales, affichage couloir, bila
   services sur tous les écrans) > `ligne` (`couleur`, 0082 : couleur fixe sur les PDF du
   Placement, palette fermée `src/lib/ligne-couleurs.ts`) > `poste` (`effectif_requis` = abaque **déprécié**,
   repli de l'effectif par quart depuis 0070 ; `nom_court`,
-  `categorie` manager/conducteur/operateur, `niveau_min_requis`, `objectif_polyvalence`,
+  `categorie` manager/conducteur/peripherique/operateur (périphérique depuis 0102 ; libellés et couleurs : `src/lib/categories-poste.ts`), `niveau_min_requis`, `objectif_polyvalence`,
   `objectif_cible`, `ordre_affichage`, `zone_attente` — 0077 : poste de pré-affectation
   à répartir, ex. CDT ; hors matrice et hors bilans de compétence), `equipe` (+ `quart_fixe`), `equipe_chef`.
   `ligne` et `poste` portent aussi `date_ouverture`/`date_fermeture` (0071 :
@@ -68,7 +68,8 @@ placement journalier, habilitations, visites médicales, affichage couloir, bila
   `effectif_requis` : trois états lus par `src/lib/poste-quart.ts` — aucune ligne =
   repli sur `poste.effectif_requis` ; `actif=false` = « – » ne tourne pas ;
   `actif=true` = tourne à 0 ou N. L'ancien « ne stocke que les désactivations » n'est
-  plus vrai), `jour_quart`, `ouverture_quart`, `horaire_poste` (poste × quart × jour,
+  plus vrai), `jour_quart`, `ouverture_quart`, `objectif_operateurs` (0103 : nombre d’opérateurs voulus par
+  service × jour × quart, saisi par la production à l’Ordonnancement ; absent = besoin du Référentiel), `horaire_poste` (poste × quart × jour,
   = horaire *standard* affiché à la TV et proposé par défaut dans la pendule du planning ;
   variante facultative `debut_apres_nuit` / `fin_apres_nuit`, 0087, appliquée quand la ligne a
   tourné de nuit la veille), `horaire_place` (0088 : horaire d'une **place** = numéro de
@@ -197,8 +198,8 @@ Triggers PostgreSQL (`audit_trigger`) sur les tables métier → `audit_log`
   bornés au site courant.
 
 ## Migrations
-Fichiers SQL ordonnés dans `supabase/migrations/` (**0001 → 0101**, dernière appliquée :
-**0101**), **exécutés manuellement** par l'utilisateur dans le SQL Editor Supabase
+Fichiers SQL ordonnés dans `supabase/migrations/` (**0001 → 0103**, dernière appliquée :
+**0103**), **exécutés manuellement** par l'utilisateur dans le SQL Editor Supabase
 (`SUPABASE_DB_URL` est vide ; `npm run db:migrate` ne fonctionne que s'il est défini).
 
 Depuis la **0037**, trois séquences délicates passent par des **fonctions SQL** appelées
@@ -295,7 +296,7 @@ intégrés + `role_custom`).
 - **0094** — `placement_mise_en_page` (site × service × PDF : format, orientation, blocs jsonb — cadres de lignes avec la case de chaque poste — sur une grille
   15 × 15), lecture RLS du site, écriture service_role par la route, trigger `verifier_site_fk` sur atelier_id.
 
-**Novembre – décembre 2026 (0095 → 0101)** :
+**Novembre – décembre 2026 (0095 → 0103)** :
 - **0095** — `site.nom_application` (vide = « Polaris »). **0096** — accueils des nouveaux (`accueil`,
   `personne.accueils`). **0097** — GPEC (trois tables `gpec_*`, aucune table existante modifiée).
 - **0098** — `motif_absence.masque_affichage` (motif masqué sur l'Affichage TV, défaut true).
@@ -303,6 +304,9 @@ intégrés + `role_custom`).
 - **0100** — formation sur poste : `motif_absence.formation_poste`, `horaire_exception.poste_id`.
 - **0101** — `motif_absence.visible_agences` : motif montré aux agences d'intérim (planning
   prévisionnel des Synthèses), séparé de `masque_affichage` ; reprise = motifs démasqués.
+- **0102** — `poste.categorie` à quatre valeurs (+ `peripherique`) : « opérateur » = opérateurs de ligne et CDT.
+- **0103** — `objectif_operateurs` (service × jour × quart, unique `(atelier_id, jour, quart_code)`) : lecture RLS du
+  site, écriture service_role par `/api/ordonnancement/objectif` (droit `objectif_operateurs`), audit, `verifier_site_fk`.
 
 ## Sitemap (principales routes)
 - `/` accueil (logo + titre « planning »), `/planning` (+ vue `?par=poste`), `/placement` (saisie par

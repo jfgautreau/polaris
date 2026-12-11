@@ -94,6 +94,10 @@
 - [ ] **Absences** : impression A4 portrait sans page blanche, commentaire lisible.
 - [ ] **Personnel** : recherche qui passe au-dessus des filtres (un « Parti » retrouvé).
 - [ ] **Ctrl+clic** sur Matrice, Habilitations, Visites, Bilans ; report par le menu.
+- [ ] **Référentiel** : postes périphériques reclassés en « Périphérique » sur les DEUX sites ; nouvelle
+      catégorie lue dans la Feuille de route, Polyvalence, Assez de compétences ?, GPEC.
+- [x] **Objectif opérateurs** : rôle « Production » créé, saisie à l'Ordonnancement et bilan du
+      Planning vérifiés par l'utilisateur le 2026-12-11.
 
 ## Base de données
 - [ ] Table `parametre_affichage` inutilisée depuis le 2026-12-10 (fenêtre TV retirée) : retirer
@@ -201,11 +205,12 @@ Reste, par ordre d'impact :
 - [ ] **» des absences réservé à certains motifs** : possible par une case par motif dans
       Param. RH (proposé le 2026-11-27 ; aujourd'hui ouvert à tous les motifs).
 
-- [ ] **Objectif CDT de Julien (Condi)** — spécification validée le 2026-12-03, **attend le
-      « go »** : saisie quotidienne jour × quart dans l'Ordonnancement, droit dédié « Objectifs
-      CDT » (tout le site), Condi seulement, case vide = pas d'objectif, NON ajouté au Besoin
-      (ligne « CDT 3/4 » seule dans le bilan du Planning), nouvelle table → migration 0100.
-      Option liée : correction du surnombre.
+- [x] **Objectif CDT de Julien (Condi)** — réalisé le 2026-12-11 sous une autre forme (spec
+      `tasks/objectif-operateurs.md`) : catégorie « Périphérique » (0102) et objectif OPÉRATEURS par
+      service × jour × quart (0103), case vide = Référentiel, compté dans la ligne Opérateurs du
+      bilan du Planning. Reste ouverte l'option « correction du surnombre ».
+- [ ] **Objectif opérateurs, suites possibles** (écartées de la V1) : l'afficher au Placement,
+      dans la Feuille de route, sur la TV ; dans l'Ordonnancement, montrer les opérateurs déjà placés.
 
 ## Rappels
 - Tests et build avant chaque commit, en lisant leur **code de sortie** (pas de

@@ -330,6 +330,16 @@ Priorité d'affichage de l'horaire (TV) : **exception ponctuelle > temps partiel
   ouverture d'une ligne) est appliquée tout de suite à l'écran ; plus de `router.refresh()`
   ensuite (il relisait toute la quinzaine sans rien changer : l'état vient de
   `useState(props)`). Gardé après « Initialiser la semaine ». En cas de refus, la case revient.
+- **Objectif opérateurs** (2026-12-11, 0103, spec `tasks/objectif-operateurs.md`) : sous l'en-tête de chaque service,
+  ligne « Objectif opérateurs », une case par jour × quart tournant. Case vide = besoin du Référentiel en gris
+  (`effOp` par ligne, calculé par la page : effectif sur le quart des postes `operateur` ; somme des lignes OUVERTES,
+  suit les cases cochées) ; saisi = gras sur fond jaune. Brouillon local, enregistré au `blur` / Entrée (Échap annule),
+  optimiste avec retour en arrière. Route `/api/ordonnancement/objectif` : droit `objectif_operateurs` (sans menu,
+  personne par défaut), service vérifié, quart du site, 422 si `jour_quart` inactif (vider reste permis), vide = DELETE.
+  Rôle « Production » créé : Ordonnancement en lecture + ce droit en écriture (recette OK le 2026-12-11).
+  Au Planning, `catRequis.operateur` = `objectifTotal()` des services affichés (saisi, sinon Référentiel) ; « /N » en
+  gras si saisi, info-bulle de la source. Rangs figés du bilan dérivés de `CAT_BILANS.length` (`RANG_CHOIX`,
+  `RANG_ALERTES`) — ne plus écrire d'indice en dur.
 
 ## Matrice de polyvalence (`/matrice`)
 - Bilan **plié par défaut** (« + Bilan / − Bilan »), alimenté en **une seule passe**
