@@ -37,6 +37,14 @@ export function casesDifferentes(textes: string[]): boolean[] {
   return textes.map((t) => t !== "" && t !== normale);
 }
 
+// Gras d'une case intérim (2026-12-11) : différente de la case la plus fréquente
+// de la semaine, OU portant un horaire saisi à la pendule du Planning (toujours
+// en gras, comme sur l'Affichage TV). Écran, PDF et Excel.
+export function grasInterim(p: LigneInterim, isos: string[], textes: string[]): boolean[] {
+  const diff = casesDifferentes(textes);
+  return isos.map((iso, k) => diff[k] || (p.cells[iso] ?? []).some((c) => c.pendule));
+}
+
 // `nomApp` : nom de l'application du site (0095), défaut « Polaris ».
 export function edition(maintenant = new Date(), nomApp = NOM_APPLICATION_DEFAUT): string {
   const d = (n: number) => String(n).padStart(2, "0");
@@ -59,10 +67,10 @@ export function pdfInterim(groupes: GroupeAgence[], jours: JourExport[], semaine
         type: "tableau",
         colonnes: [{ titre: "Intérimaire", largeur: 1.5 }, ...jours.map((j) => ({ titre: `${j.nom.slice(0, 3)} ${j.num}`, largeur: 1, align: "c" as const }))],
         // Nom sans fond jaune (illisible à l'impression) ; en gras, les cases qui
-        // sortent de l'ordinaire de la semaine (cf. casesDifferentes).
+        // sortent de l'ordinaire de la semaine ou saisies à la pendule (grasInterim).
         lignes: g.lignes.map((p): CellulePdf[] => {
           const textes = jours.map((j) => texteCaseInterim(p, j.iso));
-          const gras = casesDifferentes(textes);
+          const gras = grasInterim(p, jours.map((j) => j.iso), textes);
           return [{ texte: `${p.nom} ${p.prenom}`, gras: true }, ...textes.map((t, k): CellulePdf => (gras[k] ? { texte: t, gras: true } : t))];
         }),
       });
@@ -161,7 +169,7 @@ export function xlsxInterim(
       const nouveau = !!avant && !prec;
       const cases = joursX.map((j) => texteCaseExcel(p, j.iso));
       const nb = jours.filter((j) => (p.cells[j.iso] ?? []).length > 0).length;
-      const gras = casesDifferentes(cases); // cases qui sortent de l'ordinaire de la semaine
+      const gras = grasInterim(p, joursX.map((j) => j.iso), cases); // écart à la semaine ou pendule
       lignes.push([
         ...col0,
         surligne(p.nom, nouveau),

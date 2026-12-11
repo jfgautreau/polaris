@@ -132,6 +132,11 @@ describe("exports Synthèses", () => {
     expect(t.lignes[0][0]).toEqual({ texte: "NOM1 P", gras: true });
     expect(t.lignes[0][1]).toBe("Condi : 06:00-14:00");
     expect(t.lignes[0][5]).toEqual({ texte: "Condi : 14:00-22:00", gras: true });
+    // Horaire saisi à la pendule : en gras même identique au reste de la semaine.
+    (p.cells as Record<string, unknown[]>)[sem[1].iso] = [{ ...cell[0], pendule: true }];
+    const t2 = pdfInterim([{ agence: "A", lignes: [p], sansAffectation: [] }] as never, sem, "S43").blocs.find((b) => b.type === "tableau") as { lignes: unknown[][] };
+    expect(t2.lignes[0][1]).toBe("Condi : 06:00-14:00");
+    expect(t2.lignes[0][2]).toEqual({ texte: "Condi : 06:00-14:00", gras: true });
   });
   it("Excel intérim : une ligne par intérimaire, sans le poste, couleur du service", () => {
     expect(texteCaseExcel(G[0].lignes[0], "2026-10-19")).toBe("06:00-14:00\nCondi");

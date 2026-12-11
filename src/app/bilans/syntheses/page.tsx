@@ -10,7 +10,7 @@ import SyntheseFilters from "./SyntheseFilters";
 import ExportSyntheses, { ExportAgence, type ContexteFichierInterim } from "./ExportSyntheses";
 import { getCurrentSite } from "@/lib/current-site";
 import { getNomApplication } from "@/lib/nom-application-server";
-import { LIBELLE_SANS_AFFECTATION, PRECISION_SANS_AFFECTATION, casesDifferentes, texteCaseInterim } from "@/lib/syntheses-export";
+import { LIBELLE_SANS_AFFECTATION, PRECISION_SANS_AFFECTATION, grasInterim, texteCaseInterim } from "@/lib/syntheses-export";
 
 export const dynamic = "force-dynamic";
 
@@ -244,7 +244,7 @@ export default async function SynthesesPage({
             ) : (
               <>
                 <p className="muted noprint" style={{ marginTop: -4, marginBottom: 14 }}>
-                  {nbPlaces} placé{nbPlaces > 1 ? "s" : ""} · {nbSansAffectation} sans affectation · {groupes.length} agence{groupes.length > 1 ? "s" : ""}. Chaque agence s'exporte séparément (« PDF agence », imprimante, « Excel agence »). En gras : les jours qui diffèrent du reste de la semaine.
+                  {nbPlaces} placé{nbPlaces > 1 ? "s" : ""} · {nbSansAffectation} sans affectation · {groupes.length} agence{groupes.length > 1 ? "s" : ""}. Chaque agence s'exporte séparément (« PDF agence », imprimante, « Excel agence »). En gras : les jours qui diffèrent du reste de la semaine, et les horaires saisis à la pendule.
                 </p>
                 {groupes.map((g) => {
                   return (
@@ -275,8 +275,8 @@ export default async function SynthesesPage({
                             </thead>
                             <tbody>
                               {g.lignes.map((p) => {
-                                // En gras : les jours qui sortent de l'ordinaire de la semaine.
-                                const gras = casesDifferentes(joursSem.map((j) => texteCaseInterim(p, j.iso)));
+                                // En gras : les jours qui sortent de l'ordinaire de la semaine, ou saisis à la pendule.
+                                const gras = grasInterim(p, joursSem.map((j) => j.iso), joursSem.map((j) => texteCaseInterim(p, j.iso)));
                                 return (
                                 <tr key={p.personneId}>
                                   <td style={{ position: "sticky", left: 0, background: "#fff", fontWeight: 600, whiteSpace: "nowrap" }}>

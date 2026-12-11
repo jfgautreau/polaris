@@ -180,6 +180,8 @@ export type CelluleInterim = {
   horaire: string;
   absence?: boolean;
   commentaire?: string;
+  // Horaire saisi à la pendule du Planning ce jour-là : case toujours en gras (2026-12-11).
+  pendule?: boolean;
 };
 export type LigneInterim = {
   personneId: string;
@@ -341,6 +343,7 @@ export async function chargerHorairesInterim(
       atelierCouleur: info?.atelierId ? atCouleur.get(info.atelierId) ?? null : null,
       distant: !!info && info.atelierId !== affId && affId !== null,
       horaire: horaireTxt(maps, quarts, r.personne_id, r.poste_id, r.quart_code, r.jour, r.numero_rotation),
+      pendule: !!(excMap.get(`${r.personne_id}:${r.jour}`)?.debut || excMap.get(`${r.personne_id}:${r.jour}`)?.fin),
     });
   }
 
@@ -370,6 +373,7 @@ export async function chargerHorairesInterim(
         distant: false,
         horaire: e?.debut || e?.fin ? `${e.debut ?? "?"}-${e.fin ?? "?"}` : "",
         absence: true,
+        pendule: !!(e?.debut || e?.fin),
         commentaire: excCmt.get(cle) || (r.absence_id ? cmtPeriode.get(r.absence_id) : undefined) || "",
       });
     }
