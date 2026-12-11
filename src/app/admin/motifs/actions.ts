@@ -117,6 +117,17 @@ export async function toggleMasqueAffichage(fd: FormData) {
   done(error);
 }
 
+// Motif affiché aux agences d'intérim (prévisionnel des Synthèses, 0101),
+// indépendamment de l'Affichage TV. Même convention : `actif` porte le NOUVEL état.
+export async function toggleVisibleAgences(fd: FormData) {
+  const supabase = await requireModuleWrite("motifs");
+  const { error } = await supabase
+    .from("motif_absence")
+    .update({ visible_agences: fd.get("actif") === "true" })
+    .eq("id", s(fd, "id"));
+  done(error);
+}
+
 // Formation sur poste (0100) : coché = la pendule du Planning propose un poste
 // pour ce motif ; la personne apparaît alors dans la tuile de ce poste au
 // Placement et à l'Affichage par poste, marquée « formation », hors effectif.

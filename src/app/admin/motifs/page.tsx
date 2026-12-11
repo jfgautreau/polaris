@@ -5,7 +5,7 @@ import { requireModule, canWrite } from "@/lib/permissions";
 import LectureSeule from "@/components/LectureSeule";
 import ActifCheckbox from "@/components/ActifCheckbox";
 import {
-  createMotif, updateMotif, toggleMotif, toggleNonPlanifie, toggleVisibleOperateurs, toggleMasqueAffichage, toggleFormationPoste,
+  createMotif, updateMotif, toggleMotif, toggleNonPlanifie, toggleVisibleOperateurs, toggleMasqueAffichage, toggleVisibleAgences, toggleFormationPoste,
   createAgence, updateAgence, toggleAgence,
   createAccueil, updateAccueil, toggleAccueil,
   createTypeContrat, updateTypeContrat, toggleTypeContrat, toggleTypeContratAgence,
@@ -41,7 +41,7 @@ export default async function MotifsPage({
 
   const sp = await searchParams;
   const supabase = await getServerClient();
-  const [motifsR, agencesR, typesR, paramRhR, site, accueilsR, masquesR, textesR, formationsR] = await Promise.all([
+  const [motifsR, agencesR, typesR, paramRhR, site, accueilsR, masquesR, textesR, formationsR, agencesVisR] = await Promise.all([
     supabase.from("motif_absence").select("id, libelle, code_court, couleur, actif, non_planifie, code_gt, visible_operateurs").order("libelle").returns<Motif[]>(),
     supabase.from("agence_interim").select("id, nom, actif").order("nom").returns<Agence[]>(),
     supabase.from("type_contrat").select("code, libelle, actif, ordre, avec_agence").order("ordre").returns<TypeContrat[]>(),
@@ -57,7 +57,11 @@ export default async function MotifsPage({
     supabase.from("motif_absence").select("id, couleur_texte").returns<{ id: string; couleur_texte: string | null }[]>(),
     // Formation sur poste (0100) : lue à part, pour la même raison.
     supabase.from("motif_absence").select("id, formation_poste").returns<{ id: string; formation_poste: boolean }[]>(),
+    // Affiché aux agences d'intérim (0101) : lu à part, pour la même raison.
+    supabase.from("motif_absence").select("id, visible_agences").returns<{ id: string; visible_agences: boolean }[]>(),
   ]);
+  const agencesVisDispo = !agencesVisR.error;
+  const agencesVis = new Map((agencesVisR.data ?? []).map((m) => [m.id, m.visible_agences]));
   const formationDispo = !formationsR.error;
   const formations = new Map((formationsR.data ?? []).map((m) => [m.id, m.formation_poste]));
   const texteDispo = !textesR.error;
@@ -137,6 +141,11 @@ export default async function MotifsPage({
           {!masqueDispo && (
             <> <strong style={{ color: "var(--danger)" }}>Exécutez la migration 0098</strong> dans le SQL Editor pour activer cette colonne.</>
           )}
+          {" "}<strong>Agences</strong> concerne le prévisionnel des intérimaires envoyé aux agences (Synthèses :
+          PDF et Excel) : coché, le motif s&apos;y écrit (« Non Dispo »), indépendamment de l&apos;Affichage.
+          {!agencesVisDispo && (
+            <> <strong style={{ color: "var(--danger)" }}>Exécutez la migration 0101</strong> dans le SQL Editor pour activer cette colonne.</>
+          )}
         </p>
         <p className="muted" style={{ marginTop: -8, marginBottom: 16 }}>
           <strong>Formation sur poste</strong> : cochée, la pendule du Planning propose, pour
@@ -190,6 +199,7 @@ export default async function MotifsPage({
                 <th style={{ width: 90, textAlign: "center" }}>Non planifié</th>
                 <th style={{ width: 100, textAlign: "center" }} title="Coché : les personnes absentes pour ce motif figurent, avec le motif, sur le « PDF pour Affich. » du Placement. Décoché : elles n'y apparaissent pas.">PDF pour Affich.</th>
                 <th style={{ width: 100, textAlign: "center", cursor: "help" }} title="Affichage (plannings des écrans TV et feuilles imprimées). Coché : la personne absente pour ce motif est notée « Absence », sans motif. Décoché : le libellé du motif s'affiche à la place (exemple : « Formation »).">Motif masqué</th>
+                <th style={{ width: 90, textAlign: "center", cursor: "help" }} title="Prévisionnel des intérimaires pour les agences (Synthèses, PDF et Excel). Coché : le motif s'y écrit, avec l'horaire et le commentaire de la pendule. Décoché : la case reste vide. Indépendant de l'Affichage TV.">Agences</th>
                 <th style={{ width: 100, textAlign: "center", cursor: "help" }} title="Coché : la pendule du Planning propose un poste pour ce motif ; la personne apparaît dans la tuile de ce poste au Placement et à l'Affichage par poste, notée « formation », hors effectif.">Formation sur poste</th>
                 <th style={{ width: 90 }}></th>
                 <th style={{ width: 60, textAlign: "center" }}>Actif</th>
@@ -216,6 +226,13 @@ export default async function MotifsPage({
                     <td style={{ textAlign: "center" }}>
                       {masqueDispo ? (
                         <ActifCheckbox id={m.id} actif={masques.get(m.id) ?? true} action={toggleMasqueAffichage} title={(masques.get(m.id) ?? true) ? "Masqué : « Absence » sur l'Affichage — afficher le motif" : "Le motif s'affiche sur l'Affichage — le masquer"} />
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
+                      {agencesVisDispo ? (
+                        <ActifCheckbox id={m.id} actif={agencesVis.get(m.id) ?? false} action={toggleVisibleAgences} title={(agencesVis.get(m.id) ?? false) ? "Affiché aux agences d'intérim — masquer" : "Masqué pour les agences d'intérim — afficher"} />
                       ) : (
                         <span className="muted">—</span>
                       )}
@@ -256,6 +273,13 @@ export default async function MotifsPage({
                       )}
                     </td>
                     <td style={{ textAlign: "center" }}>
+                      {agencesVisDispo ? (
+                        <ActifCheckbox id={m.id} actif={agencesVis.get(m.id) ?? false} action={toggleVisibleAgences} title={(agencesVis.get(m.id) ?? false) ? "Affiché aux agences d'intérim — masquer" : "Masqué pour les agences d'intérim — afficher"} />
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: "center" }}>
                       {formationDispo ? (
                         <ActifCheckbox id={m.id} actif={formations.get(m.id) ?? false} action={toggleFormationPoste} title={(formations.get(m.id) ?? false) ? "Formation sur poste — ne plus proposer de poste" : "Proposer un poste dans la pendule (formation sur poste)"} />
                       ) : (
@@ -271,7 +295,7 @@ export default async function MotifsPage({
                   </tr>
                 )
               )}
-              {motifs.length === 0 && (<tr><td colSpan={10} className="muted">Aucun motif.</td></tr>)}
+              {motifs.length === 0 && (<tr><td colSpan={11} className="muted">Aucun motif.</td></tr>)}
             </tbody>
           </table>
         </div>

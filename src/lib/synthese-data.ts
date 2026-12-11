@@ -271,12 +271,10 @@ export async function chargerHorairesInterim(
       .in("id", interimIds)
       .eq("temps_partiel", true)
       .returns<{ id: string; tp_config: TpCfg | null }[]>(),
-    // Motifs démasqués pour l'affichage (0098) : ils sortent aussi pour les agences.
-    supabase
-      .from("motif_absence")
-      .select("id, libelle")
-      .eq("masque_affichage", false)
-      .returns<{ id: string; libelle: string }[]>(),
+    // Motifs affichés aux agences (0101, case « Agences » de Param. RH) — distincts
+    // de ceux démasqués sur l'Affichage TV (0098). Migration pas encore jouée :
+    // repli sur les motifs démasqués (comportement d'avant).
+    motifsAgences(supabase),
   ]);
 
   const lignesInterim = lignesSemaine.filter((r) => interimSet.has(r.personne_id));
@@ -413,4 +411,12 @@ export async function chargerHorairesInterim(
     }))
     .sort((a, b) => a.agence.localeCompare(b.agence));
   return groupes;
+}
+
+/** Motifs dont le libellé sort sur le prévisionnel des agences (0101, repli 0098). */
+async function motifsAgences(supabase: DB): Promise<{ data: { id: string; libelle: string }[] }> {
+  const r = await supabase.from("motif_absence").select("id, libelle").eq("visible_agences", true).returns<{ id: string; libelle: string }[]>();
+  if (!r.error) return { data: r.data ?? [] };
+  const r2 = await supabase.from("motif_absence").select("id, libelle").eq("masque_affichage", false).returns<{ id: string; libelle: string }[]>();
+  return { data: r2.data ?? [] };
 }
