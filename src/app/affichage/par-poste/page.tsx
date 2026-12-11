@@ -181,8 +181,8 @@ export default async function AffichageParPoste({
     const postesIci = new Set(lignes.flatMap((l) => l.poste.map((p) => p.id)));
     if (!postesIci.size) continue;
 
-    // Samedi / dimanche : seulement s'ils portent une affectation dans le service.
-    const joursAffectes = new Set(placements.filter((r) => r.poste_id && postesIci.has(r.poste_id)).map((r) => r.jour));
+    // Samedi / dimanche : seulement si l'ordo y a activé un quart (2026-12-11).
+    const joursAffectes = new Set([...actif].map((k) => k.slice(k.indexOf(":") + 1)));
     const jours = joursAffiches(semaine, joursAffectes);
 
     for (const q of quartsTries) {

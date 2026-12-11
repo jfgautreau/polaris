@@ -524,19 +524,13 @@ export default async function AtelierPlanning({
     });
   };
 
-  // Colonnes affichées (2026-12-10) : TOUJOURS lundi → vendredi de la semaine ;
-  // samedi / dimanche seulement si une personne affichée y a une affectation —
-  // un poste (quart actif ce jour-là), ou une absence à motif affiché en clair
-  // (Formation…). Une absence masquée (« Absence ») ne suffit pas : les absences
-  // longues sont matérialisées samedi et dimanche compris, elles feraient
-  // apparaître le week-end chaque semaine. `byPerson` couvre tout le site :
-  // seules comptent les personnes affichées.
+  // Colonnes affichées : TOUJOURS lundi → vendredi de la semaine ; samedi /
+  // dimanche seulement si l'ordo y a activé un quart (jour_quart, décision du
+  // 2026-12-11), même sans personne placée. Les absences ne comptent plus : une
+  // période d'absence couvre le week-end (un congé payé faisait apparaître le
+  // samedi et le dimanche sur toutes les feuilles).
   const joursAvecAffectation = new Set<string>();
-  for (const [k, rows] of byPerson) {
-    if (rows.length && displayById.has(k.slice(0, k.indexOf(":")))) joursAvecAffectation.add(k.slice(k.indexOf(":") + 1));
-  }
-  for (const abs of absByPerson.values())
-    for (const [iso, motif] of abs) if (motif) joursAvecAffectation.add(iso);
+  for (const [k, ouvert] of actMap) if (ouvert) joursAvecAffectation.add(k.slice(k.indexOf(":") + 1));
   const shownDays = joursAffiches(days, joursAvecAffectation);
 
   // Liste des lignes : le roster entier — chacun y a au moins une affectation sur
