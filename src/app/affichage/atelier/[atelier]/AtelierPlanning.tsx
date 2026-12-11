@@ -476,6 +476,7 @@ export default async function AtelierPlanning({
   // son origine (poste, place, pendule…). Même règle que le PDF des agences
   // (`casesDifferentes` ; jour sans horaire jamais compté ; égalité → le premier
   // horaire rencontré fait la norme). Fixé avant le rendu (`grasParPers`).
+  // Un horaire saisi à la pendule du Planning reste TOUJOURS en gras (2026-12-11).
   const texteHoraireDuJour = (personId: string, iso: string): string => {
     const rows = byPerson.get(`${personId}:${iso}`) ?? [];
     if (rows.length)
@@ -500,7 +501,9 @@ export default async function AtelierPlanning({
       g = new Set(shownDays.filter((_, i) => diff[i]).map((d) => d.iso));
       grasParPers.set(personId, g);
     }
-    return g.has(iso);
+    if (g.has(iso)) return true;
+    const exc = excMap.get(`${personId}:${iso}`);
+    return !!(exc?.debut || exc?.fin);
   };
 
   // Cellule vue "par nom" : sur quel poste cette personne est placee ce jour-la.
@@ -544,7 +547,7 @@ export default async function AtelierPlanning({
       const h = horaireTxt(personId, r.poste_id, r.quart_code, iso, r.numero_rotation);
       const cmt = commentTxt(personId, iso);
       // En gras : horaire différent de l'horaire le plus fréquent de la personne
-      // dans la semaine (2026-12-11, `horaireDifferent`).
+      // dans la semaine, ou saisi à la pendule (2026-12-11, `horaireDifferent`).
       const modifie = horaireDifferent(personId, iso);
       return (
         <div key={i} style={{ lineHeight: 1.2, marginBottom: i < rows.length - 1 ? 6 : 0 }}>
@@ -627,7 +630,7 @@ export default async function AtelierPlanning({
   const legende = (
     <>
       Légende : <span style={{ background: INTERIM_BG, padding: "0 6px" }}>Intérimaire</span>{" "}
-      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu (<strong>en gras</strong> = horaire différent du reste de la semaine) ·{" "}
+      · <span style={{ background: AUJOURDHUI, padding: "0 6px" }}>Aujourd&apos;hui</span> · horaires en bleu (<strong>en gras</strong> = horaire différent du reste de la semaine ou saisi à la main) ·{" "}
       <span style={{ color: "#b45309", fontStyle: "italic" }}>(Service X)</span> = affecté à un autre service ·{" "}
       <span style={{ color: "#b91c1c" }}>Absence</span>{" "}
       · <span style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>Formation…</span> (motif affiché en clair){" "}
