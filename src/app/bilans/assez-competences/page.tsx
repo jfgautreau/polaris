@@ -8,11 +8,12 @@ import ReportAtelierFilter from "@/app/bilans/ReportAtelierFilter";
 import CouvertureSemaineNav from "./CouvertureSemaineNav";
 import { requireRapportBilan } from "@/lib/permissions";
 import { isoDate, parseMonday, isoWeekNumber } from "@/lib/week";
+import { categoriePoste } from "@/lib/categories-poste";
 import { chargerCouvertureConges, type ServiceJour, type PosteJourCase } from "@/lib/assez-competences-data";
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 const fmtJour = (iso: string) => { const [, m, d] = iso.split("-").map(Number); return `${d} ${MOIS[m - 1]}`; };
-const catLabel = (c: string) => (c === "conducteur" ? "Cond." : c === "manager" ? "Mgr" : "Opér.");
+
 
 // Cellule agrégée d'un service selon son solde du jour.
 function celluleService(j: ServiceJour): { txt: string; bg?: string; color: string; poids: number } {
@@ -161,7 +162,7 @@ export default async function AssezCompetencesPage({ searchParams }: { searchPar
                           <tr key={p.id} style={{ opacity: p.enTension ? 1 : 0.82 }}>
                             <td style={{ position: "sticky", left: 0, background: "#fff", zIndex: 1, paddingLeft: 28, fontSize: 12.5 }}>{p.nom}</td>
                             <td style={{ textAlign: "center" }}>
-                              <span className="rbadge" style={{ background: p.categorie === "conducteur" ? "#eceafe" : p.categorie === "manager" ? "#f3e8ff" : "#e2f2f6", color: p.categorie === "conducteur" ? "#4338ca" : p.categorie === "manager" ? "#9333ea" : "#0e7490", fontSize: 10 }}>{catLabel(p.categorie)}</span>
+                              <span className="rbadge" style={{ background: categoriePoste(p.categorie).bg, color: categoriePoste(p.categorie).fg, fontSize: 10 }}>{categoriePoste(p.categorie).court}</span>
                             </td>
                             <td style={{ fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>{p.besoinResume.map((b) => `${b.label} ${b.besoin}`).join(" · ")}</td>
                             {p.jours.map((c, ci) => (

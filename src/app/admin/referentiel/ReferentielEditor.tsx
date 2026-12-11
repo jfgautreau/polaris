@@ -7,6 +7,7 @@ import CouleurLigne from "./CouleurLigne";
 import ChoixCouleur from "./ChoixCouleur";
 import { SERVICE_COULEURS, couleurDeService } from "@/lib/service-couleurs";
 import { parseNumeros, NUMERO_ROTATION_MAX } from "@/lib/numeros-rotation";
+import { CATEGORIES_POSTE } from "@/lib/categories-poste";
 
 // Info-bulle du N° rot : montre le découpage réel en places, pour qu'un nom
 // mal séparé (« Aide palettisation » attendu, deux places obtenues) se voie.
@@ -37,11 +38,7 @@ type Atelier = { id: string; nom: string; actif: boolean; ordre_affichage: numbe
 type Quart = { code: string; libelle: string };
 type Comp = { id: string; nom: string; a_recycler: boolean };
 
-const CATEGORIES: { value: string; label: string }[] = [
-  { value: "manager", label: "Manager" },
-  { value: "conducteur", label: "Conducteur" },
-  { value: "operateur", label: "Opérateur" },
-];
+const CATEGORIES: { value: string; label: string }[] = CATEGORIES_POSTE.map((c) => ({ value: c.key, label: c.label }));
 
 const byNom = <T extends { nom: string }>(a: T, b: T) => a.nom.localeCompare(b.nom);
 

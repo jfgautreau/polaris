@@ -11,6 +11,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { getNbNiveauxC, getCouleursNiveauxC, getTypesAgenceC } from "@/lib/refdata";
 import { couleursNiveau } from "@/lib/couleurs-niveau";
 import { INTERIM_BG } from "@/lib/interim";
+import { CATEGORIES_POSTE } from "@/lib/categories-poste";
 import FeuilleRouteNav from "./FeuilleRouteNav";
 import { chargerPosteQuart, effectifSurQuart, tourneSurQuart } from "@/lib/poste-quart";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
@@ -29,11 +30,7 @@ import {
 } from "@/lib/feuille-route-data";
 
 const HORIZON = 24;
-const CAT_COULEUR: Record<string, { fg: string; bg: string }> = {
-  manager: { fg: "#9333ea", bg: "#f3e8ff" },
-  conducteur: { fg: "#4338ca", bg: "#eceafe" },
-  operateur: { fg: "#0e7490", bg: "#e2f2f6" },
-};
+const CAT_COULEUR: Record<string, { fg: string; bg: string }> = Object.fromEntries(CATEGORIES_POSTE.map((c) => [c.key, { fg: c.fg, bg: c.bg }]));
 
 type LigneAtelier = {
   id: string;

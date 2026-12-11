@@ -30,6 +30,8 @@
 // la catégorie. `objectif_cible` étant un objectif « ≥ seuil » et non un
 // objectif par niveau exact, l'afficher sur chaque ligne serait trompeur.
 
+import { CATEGORIES_POSTE, type CategoriePoste } from "@/lib/categories-poste";
+
 export type Semaine = { lundi: string; num: number; annee: number };
 
 export type Personne = {
@@ -74,13 +76,9 @@ export type Contrat = { personne_id: string; date_debut: string; date_fin: strin
 
 export type Atelier = { id: string; nom: string };
 
-export const CATEGORIES = [
-  { key: "manager", label: "Managers" },
-  { key: "conducteur", label: "Conducteurs" },
-  { key: "operateur", label: "Opérateurs" },
-] as const;
+export const CATEGORIES = CATEGORIES_POSTE.map((c) => ({ key: c.key, label: c.pluriel }));
 
-export type Categorie = (typeof CATEGORIES)[number]["key"];
+export type Categorie = CategoriePoste;
 
 export type LigneNiveau = { niveau: number; parSemaine: number[] };
 // Sous-total par regroupement de lignes (migration 0069), « en plus » du

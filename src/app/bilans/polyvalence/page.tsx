@@ -7,17 +7,14 @@ import Bars from "@/app/bilans/Bars";
 import ReportAtelierFilter from "@/app/bilans/ReportAtelierFilter";
 import ReportEquipeFilter from "@/app/bilans/ReportEquipeFilter";
 import { requireRapportBilan } from "@/lib/permissions";
+import { categoriePoste } from "@/lib/categories-poste";
 import { chargerPolyvalenceCompetences, H_DEPART, H_HAB, type Verdict } from "@/lib/polyvalence-competences-data";
 
 const fmtDate = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 const fmtMoy = (v: number) => v.toFixed(1).replace(".", ",");
 const catBadge = (c: string) => {
-  const s = c === "conducteur"
-    ? { t: "Cond.", color: "#4338ca", bg: "#eceafe" }
-    : c === "manager"
-    ? { t: "Mgr", color: "#9333ea", bg: "#f3e8ff" }
-    : { t: "Opér.", color: "#0e7490", bg: "#e2f2f6" };
-  return <span className="rbadge" style={{ background: s.bg, color: s.color, fontSize: 10.5 }}>{s.t}</span>;
+  const s = categoriePoste(c);
+  return <span className="rbadge" style={{ background: s.bg, color: s.fg, fontSize: 10.5 }}>{s.court}</span>;
 };
 const verdictBadge = (v: Verdict) =>
   v === "critique" ? <span className="rbadge danger">critique</span> : v === "fragile" ? <span className="rbadge warn">fragile</span> : <span className="muted">—</span>;

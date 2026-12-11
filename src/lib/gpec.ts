@@ -273,7 +273,7 @@ export function cumuler(lignes: (PosteCalcul & { aFormer: number; aRecruter: num
   };
 }
 
-export const LIBELLE_CATEGORIE: Record<string, string> = { manager: "Encadrement", conducteur: "Conducteurs", operateur: "Opérateurs" };
-export const ORDRE_CATEGORIE = ["manager", "conducteur", "operateur"];
+export const LIBELLE_CATEGORIE: Record<string, string> = { manager: "Encadrement", conducteur: "Conducteurs", peripherique: "Périphériques", operateur: "Opérateurs" };
+export const ORDRE_CATEGORIE = ["manager", "conducteur", "peripherique", "operateur"];
 export const MOTIFS_DEPART = ["Retraite", "Démission", "Mobilité interne", "Fin de contrat", "Autre"];
 export const MOIS_COURTS = ["Janv.", "Févr.", "Mars", "Avr.", "Mai", "Juin", "Juil.", "Août", "Sept.", "Oct.", "Nov.", "Déc."];

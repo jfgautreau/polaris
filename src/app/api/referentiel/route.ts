@@ -7,6 +7,7 @@ import { ATELIERS_TAG, REFERENTIEL_TAG } from "@/lib/refdata";
 import { couleurLibre, estCouleurLigne } from "@/lib/ligne-couleurs";
 import { estCouleurService } from "@/lib/service-couleurs";
 import { NUMERO_ROTATION_MAX } from "@/lib/numeros-rotation";
+import { estCategoriePoste } from "@/lib/categories-poste";
 
 // POST /api/referentiel  { op, ... }
 // Saisie inline du referentiel (ateliers / lignes / postes). Ecriture admin (RLS).
@@ -17,7 +18,6 @@ import { NUMERO_ROTATION_MAX } from "@/lib/numeros-rotation";
 // échouer TOUTE la requête (L19). Le client applique le défaut `imprimable = true`.
 const POSTE_COLS =
   "id, nom, nom_court, categorie, effectif_requis, difficulte_formation, niveau_min_requis, ordre_affichage, numero_rotation, remplacable, actif";
-const CATEGORIES = ["manager", "conducteur", "operateur"];
 
 type Body = Record<string, unknown>;
 
@@ -31,7 +31,7 @@ function posteValue(key: string, value: unknown) {
     case "nom_court":
       return s(value).slice(0, 6) || null;
     case "categorie":
-      return CATEGORIES.includes(s(value)) ? s(value) : undefined;
+      return estCategoriePoste(s(value)) ? s(value) : undefined;
     case "effectif_requis":
       return Math.max(0, Math.floor(Number(value) || 0));
     case "niveau_min_requis":

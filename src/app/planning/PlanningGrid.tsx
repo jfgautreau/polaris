@@ -5,6 +5,7 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { dowMon } from "@/lib/week";
 import { habValable } from "@/lib/habilitations";
 import { INTERIM_BG } from "@/lib/interim";
+import { CATEGORIES_POSTE, compteurCategories } from "@/lib/categories-poste";
 import ModaleDeplacable from "@/components/ModaleDeplacable";
 import { FillIcon } from "@/components/icons";
 import { confirmerPrefill, chargerSemaine } from "@/lib/prefill-semaine";
@@ -20,11 +21,7 @@ type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; close
 type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; monday: string; quart?: { libelle: string; couleur: string | null } };
 type Poste = { id: string; nom: string; niveauMin: number; effectif: number; categorie?: string };
 
-const CAT_BILANS: { key: string; label: string }[] = [
-  { key: "manager", label: "Managers" },
-  { key: "conducteur", label: "Conducteurs" },
-  { key: "operateur", label: "Opérateurs" },
-];
+const CAT_BILANS: { key: string; label: string }[] = CATEGORIES_POSTE.map((c) => ({ key: c.key, label: c.pluriel }));
 type Group = { ligneNom: string; ligneId: string; atelierNom?: string; postes: Poste[] };
 
 // ─── Appels réseau (niveau module) ────────────────────────────────────────────
@@ -1097,7 +1094,7 @@ export default function PlanningGrid({
   const indicIds = statIds.length ? statIds : personnes.map((p) => p.id);
   const perDay = days.map((d) => {
     const counts: Record<string, number> = {};
-    const catPresent: Record<string, number> = { manager: 0, conducteur: 0, operateur: 0 };
+    const catPresent: Record<string, number> = compteurCategories();
     let present = 0;
     let alerts = 0;
     let coupures = 0;
@@ -1119,7 +1116,7 @@ export default function PlanningGrid({
     for (const [pid, c] of Object.entries(counts)) if (c > (effectif[`${d.quart}:${pid}`] ?? 0)) overCount++;
     // Besoin par categorie = effectifs requis des postes sur les lignes ouvertes ce jour.
     const openLines = new Set(openByIso[d.iso] ?? allLigneIds);
-    const catRequis: Record<string, number> = { manager: 0, conducteur: 0, operateur: 0 };
+    const catRequis: Record<string, number> = compteurCategories();
     for (const g of groups[d.wi] ?? [])
       if (openLines.has(g.ligneId))
         for (const p of g.postes) {

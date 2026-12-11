@@ -876,7 +876,7 @@
             <tbody>
               <tr><td><strong>Poste</strong></td><td>Le nom complet (« Conducteur Thermo 1 »). Unique parmi les postes actifs du site.</td></tr>
               <tr><td><strong>Code</strong></td><td>Le nom court, affiché dans les cases du Planning (6 caractères au plus : « CDC », « CHG1 »…). Au Planning, le survol d'une case redonne le nom complet.</td></tr>
-              <tr><td><strong>Catégorie</strong></td><td>Manager, conducteur ou opérateur. Sert aux bilans et au filtre « Conducteurs ».</td></tr>
+              <tr><td><strong>Catégorie</strong></td><td>Manager, conducteur, périphérique ou opérateur. Sert aux bilans et au filtre « Conducteurs ». « Périphérique » = poste autour des lignes, ni conducteur ni opérateur de ligne : il est compté à part, pour que « Opérateurs » ne compte que les opérateurs de ligne et du CDT.</td></tr>
               <tr><td><strong>Rempl.</strong></td><td><strong>PTR</strong> (remplaçable) ou <strong>PTNR</strong> (non remplaçable, un seul titulaire par conception). Un PTNR est exclu des indicateurs de fragilité et isolé dans les bilans ; il n'a aucun effet sur le planning.</td></tr>
               <tr><td><strong>Impr.</strong></td><td>« Non » masque le poste sur les feuilles imprimées du Placement (postes qui ne servent qu'à construire le planning). Il reste utilisable à l'écran.</td></tr>
               <tr><td><strong>Attente</strong></td><td>Zone d'attente (ex. CDT) : le pré-remplissage peut y ranger des opérateurs, que les chefs d'équipe répartissent ensuite. Hors matrice et hors bilans de compétence.</td></tr>
@@ -1490,7 +1490,7 @@
           <figcaption>Le bilan déplié : présents / requis par catégorie, le poste au choix et les alertes du jour (la capture montre encore les anciennes lignes Besoin, Présents, Delta).</figcaption>
         </figure>
         <p>
-          <strong>+ Bilan</strong> déplie, en tête de grille, pour chaque jour : les présents sur requis par catégorie (managers, conducteurs, opérateurs), une ligne <strong>poste au choix</strong> (menu déroulant : CDT par exemple,
+          <strong>+ Bilan</strong> déplie, en tête de grille, pour chaque jour : les présents sur requis par catégorie (managers, conducteurs, périphériques, opérateurs), une ligne <strong>poste au choix</strong> (menu déroulant : CDT par exemple,
           présents sur requis de ce poste ; le choix est gardé sur ce poste de travail), et les
           <strong>Alertes</strong> : pastille rouge = cases hors compétence, pastille jaune = postes en sur-effectif, pastille orange = coupure de 11 h non respectée. Un clic sur une
           pastille <strong>surligne</strong> les cases concernées ce jour-là. Le bouton devient « − Bilan » pour replier.
