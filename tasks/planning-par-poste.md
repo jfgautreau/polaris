@@ -135,7 +135,8 @@ placer au-delà de l'effectif.
 ## 7. Hors périmètre V1 (à garder)
 
 - **Impression A3 paysage** de la vue par poste.
-- **Glisser-déposer** d'une barre vers une autre place.
+- **Glisser-déposer** d'une barre vers une autre place (dans sa rangée : fait le 2026-12-11 —
+  poignées de durée, glisser du milieu, menu ◀ / ▶ / « déplacer vers »).
 - Plusieurs quarts affichés à la fois.
 
 ## 8. Critères d'acceptation

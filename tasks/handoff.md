@@ -106,6 +106,12 @@ menu suit l'écriture, pas la lecture.
   l'en-tête est cloné, colonnes d'action masquées, page réduite pour ne rien rogner ;
   `afterprint` défait tout. Colonnes étroites (TP, pointure) centrées.
 
+## Personnel — recherche au-dessus des filtres (2026-12-11)
+- Dès qu'un terme est tapé (`enRecherche`), `passeFiltres` ne regarde plus que la recherche :
+  statut, fiche incomplète, contrat, service et équipe sont ignorés, gardés dans l'URL et grisés
+  « en veille » (opacité, info-bulle) avec la pastille « Recherche sur tout le personnel ».
+  Recherche vidée → les filtres reprennent. Statut et Contrat acceptent le Ctrl+clic.
+
 ## Personnel — Excel, tri, création (2026-12-10)
 - **Excel** à côté de l'imprimante : mêmes lignes (filtres + tri) et mêmes colonnes que
   l'impression, boutons rendus en texte (Abs. → départ prévu, ⚠ 18m → date, une colonne par
@@ -191,6 +197,16 @@ réelles sur les semaines chargées (jour de TP éventuellement déplacé), repl
 Priorité d'affichage de l'horaire (TV) : **exception ponctuelle > temps partiel > standard**.
 
 ## Planning (`/planning`)
+- **Lot du 2026-12-11** :
+  - **Par poste — barres** (maquette `tasks/maquette-planning-par-poste.html`, noms fictifs) :
+    poignées aux deux bouts = allonger / raccourcir dans la semaine ; milieu glissé = déplacement ;
+    menu du clic : un jour avant / après, « déplacer vers », retirer. Un jour occupé BLOQUE
+    (`bloqueur` : la barre s'arrête avant) ; un refus serveur annule tout le déplacement
+    (`changerPlage`). Flèche `»` retirée de cette vue ; « (effectif N) » au bout du nom ;
+    habilitations requises en bulle au survol du nom du poste.
+  - Gain de hauteur : plus de blanc au-dessus de la bande de quart, sous les alertes, ni
+    au-dessus du premier nom.
+  - Formation sur poste : « → poste » centré en bas de la case (`left/right: 14`).
 - **Lot du 2026-12-10** :
   - **Intérim F/H** (`planning-interim.ts`) : femme = gris `#cbd5e1`, homme / sexe vide = jaune ;
     Planning seul (Par nom : nom ; Par poste : barre). `interim.ts` inchangé.
@@ -430,6 +446,12 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   rangée qui l'a ouvert (`popLigne` : haut / ligne en modification). L'écran Absences garde son bouton.
 - Périodes **reconstruites depuis les jours** d'absence (`src/lib/absences-periodes.ts`) ;
   édition inline, crayon / corbeille.
+- **2026-12-11** : Service / Équipe / Contrat en Ctrl+clic (`choix()` : un clic simple sur la seule
+  valeur choisie la retire). **Imprimante** à droite de la ligne « + Déclarer » : liste filtrée,
+  titre + filtres + nombre + « Édité le ». A4 portrait par page nommée `absA4P` posée sur `<body>`
+  (classe `print-abs` ajoutée au clic, retirée à `afterprint`) ; `print-flow` sur la racine — la
+  carte en `break-inside: avoid` poussait tout le tableau en page 2 (page blanche) ; colonne
+  Commentaire bornée (`abs-cmt`, 32 %) ; filtres, boutons, colonne d'actions en `noprint`.
 - Filtres (2026-10-09) : nom, période, et en un clic **Service** et **Équipe** (boutons avec
   le nombre d'absences) et **Motif** (pastilles de couleur, plusieurs à la fois). Chaque
   compteur tient compte des autres filtres. Tous portés par l'URL (`search`, `atelier`,
@@ -464,6 +486,12 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   pour une écriture sans effet). `champsMontres` / `decrireElement` fonctionnent tels quels.
 
 ## Affichage TV (`/affichage`)
+- **2026-12-11** : samedi / dimanche affichés seulement si l'ordo y a activé un quart
+  (`jour_quart` actif) — un congé posé en période (qui couvre le week-end) ne les fait plus
+  apparaître ; même règle pour l'Affichage par poste. Formation sur poste : nom du poste sous le
+  motif (`horaire_exception.poste_id`). **Gras des horaires** : horaire différent de l'horaire le
+  plus fréquent de la personne sur les jours affichés (`casesDifferentes`, égalité → le premier
+  rencontré fait la norme, jour sans horaire non compté), OU saisi à la pendule (toujours gras).
 - **2026-12-10** : plus d'étoile ni de nom bleu des arrivants (lecture `contrat_periode` retirée).
   Semaine de la date (`?date` / `?semaine`, sinon aujourd'hui dans `site.fuseau`) :
   `semaineDe` + `joursAffiches` (`src/lib/affichage-semaine.ts`) = lun-ven + sam/dim s'ils
@@ -526,6 +554,12 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
   elle change ou au changement de jour.
 
 ## Navigation (`AppHeader`)
+- **Ctrl+clic partout** (2026-12-11) : `basculerSelection` + `correspond` (`planning-filtres.ts`)
+  dans `AtelierEquipeFiltres`, `ReportAtelierFilter` (pas de multi si `avecTous=false`),
+  `ReportEquipeFilter` ; serveurs en `lireListe` / `.in(...)` (Matrice + bilan, Habilitations,
+  Visites, Bilans, data libs). Restent à une valeur (`premiereValeur`) : Placement, filtres de
+  Quart, Couverture, Cockpit, menus du bilan Matrice. Menu : `Ecran.multi` → liste entière,
+  sinon première valeur.
 - **Aucun cache de navigation côté navigateur** (2026-11-27) : `staleTimes` et
   `GardeCacheNavigation` retirés (cf. `lessons.md` L67) ; chaque changement de filtre ou
   d'écran relit la page, sans rechargement complet.
@@ -552,6 +586,12 @@ partagé, styles `.kpi / .report-* / .navcard / .barrow` + `@media print` (PDF).
   dernière photo (agence, semaine), enregistre la nouvelle, purge > 8 semaines, rend les retirés nommés ;
   le navigateur surligne en jaune fluo (`xlsxInterim(…, { comparaison })`). Échec réseau → fichier sans
   surlignage + message. L'Excel global n'est ni comparé ni photographié.
+- **Motifs affichés aux agences** (2026-12-11, 0101) : la synthèse intérim ne lit plus
+  `masque_affichage` mais `visible_agences` (case « Agences » de Param. RH, `toggleVisibleAgences`) —
+  « Non dispo » aux agences sans paraître sur la TV. `motifsAgences()` retombe sur les motifs
+  démasqués si la colonne manque. **Gras** : case différente de la case la plus fréquente de la
+  semaine OU portant un horaire saisi à la pendule (`grasInterim`, `CelluleInterim.pendule`),
+  écran, PDF et Excel.
 - **Motifs démasqués dans la synthèse intérim** (2026-12-04) : une absence d'intérimaire dont le
   motif est démasqué (Param. RH, `masque_affichage = false`, même règle que la TV) devient une
   case `absence: true` de `chargerHorairesInterim` : libellé du motif, horaire de la pendule,

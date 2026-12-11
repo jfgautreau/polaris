@@ -85,6 +85,16 @@
 - [ ] **Champs date** : clic n'importe où → calendrier (Chrome / Edge), y compris dans les modales.
 - [ ] **Affichage** : date du jour par défaut, lundi → vendredi, week-end seulement s'il est travaillé.
 
+## À vérifier sur le terrain (lot du 2026-12-11)
+- [ ] **Param. RH** : cocher « Agences » sur « Non Dispo » (Le Bignon) → visible au planning des
+      intérimaires (écran, PDF, Excel), toujours « Absence » sur la TV.
+- [ ] **Affichage TV** : gras = horaire différent de la semaine ou saisi à la pendule (cas PAIR,
+      semaine du 14/12) ; week-end seulement si l'ordo l'a ouvert (semaine 53).
+- [ ] **Planning Par poste** : poignées, glisser du milieu, jour occupé qui bloque, refus annulé.
+- [ ] **Absences** : impression A4 portrait sans page blanche, commentaire lisible.
+- [ ] **Personnel** : recherche qui passe au-dessus des filtres (un « Parti » retrouvé).
+- [ ] **Ctrl+clic** sur Matrice, Habilitations, Visites, Bilans ; report par le menu.
+
 ## Base de données
 - [ ] Table `parametre_affichage` inutilisée depuis le 2026-12-10 (fenêtre TV retirée) : retirer
       son écriture dans `platform/actions.ts` puis la supprimer par une migration.
@@ -101,7 +111,8 @@ Spécification : `tasks/planning-par-poste.md`.
 - [ ] Mesurer la fluidité au Bignon (99 postes) ; virtualiser les rangées si besoin.
 - [x] Impression de la vue par poste : faite le 2026-12-04 en A4 paysage, depuis l'index de
       l'Affichage (« Affichage par poste »), pas de bouton au Planning (demande utilisateur).
-- [ ] **Plus tard** : glisser-déposer d'une barre.
+- [x] Glisser-déposer d'une barre dans sa rangée (déplacement, durée par poignées) : fait le
+      2026-12-11. Reste **plus tard** : déposer une barre sur une AUTRE place.
 
 ## Visites médicales (module RH)
 - [ ] **Import initial de l'historique** des visites (matricule, date, type, éventuelles

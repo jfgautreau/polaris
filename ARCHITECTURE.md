@@ -104,7 +104,8 @@ placement journalier, habilitations, visites médicales, affichage couloir, bila
   `absence` (période longue → `placement.absence_id`, cascade),
   `semaine_type` (+ ouverture, profils).
 - **Absences** : `motif_absence` (paramétrable, couleur ; `visite_reprise` depuis 0076 ; `formation_poste` depuis 0100 ;
-  `visible_operateurs`, 0083 : motif montré sur le « PDF pour Affich. »).
+  `visible_operateurs`, 0083 : motif montré sur le « PDF pour Affich. » ; `masque_affichage`, 0098 :
+  motif masqué sur la TV ; `visible_agences`, 0101 : motif montré aux agences d'intérim).
 - **Visites médicales** (0076, module RH) — **aucune donnée de santé** : des dates, un
   type de visite, et un `avis` borné par CHECK à quatre valeurs (attestation, apte, apte
   avec aménagements, inapte).
@@ -196,8 +197,8 @@ Triggers PostgreSQL (`audit_trigger`) sur les tables métier → `audit_log`
   bornés au site courant.
 
 ## Migrations
-Fichiers SQL ordonnés dans `supabase/migrations/` (**0001 → 0094**, dernière appliquée :
-**0094**), **exécutés manuellement** par l'utilisateur dans le SQL Editor Supabase
+Fichiers SQL ordonnés dans `supabase/migrations/` (**0001 → 0101**, dernière appliquée :
+**0101**), **exécutés manuellement** par l'utilisateur dans le SQL Editor Supabase
 (`SUPABASE_DB_URL` est vide ; `npm run db:migrate` ne fonctionne que s'il est défini).
 
 Depuis la **0037**, trois séquences délicates passent par des **fonctions SQL** appelées
@@ -293,6 +294,15 @@ intégrés + `role_custom`).
   `role_permission` de module `habfam:<famille>`.
 - **0094** — `placement_mise_en_page` (site × service × PDF : format, orientation, blocs jsonb — cadres de lignes avec la case de chaque poste — sur une grille
   15 × 15), lecture RLS du site, écriture service_role par la route, trigger `verifier_site_fk` sur atelier_id.
+
+**Novembre – décembre 2026 (0095 → 0101)** :
+- **0095** — `site.nom_application` (vide = « Polaris »). **0096** — accueils des nouveaux (`accueil`,
+  `personne.accueils`). **0097** — GPEC (trois tables `gpec_*`, aucune table existante modifiée).
+- **0098** — `motif_absence.masque_affichage` (motif masqué sur l'Affichage TV, défaut true).
+  **0099** — `motif_absence.couleur_texte` (NULL = noir / blanc automatique).
+- **0100** — formation sur poste : `motif_absence.formation_poste`, `horaire_exception.poste_id`.
+- **0101** — `motif_absence.visible_agences` : motif montré aux agences d'intérim (planning
+  prévisionnel des Synthèses), séparé de `masque_affichage` ; reprise = motifs démasqués.
 
 ## Sitemap (principales routes)
 - `/` accueil (logo + titre « planning »), `/planning` (+ vue `?par=poste`), `/placement` (saisie par

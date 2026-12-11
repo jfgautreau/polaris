@@ -1052,3 +1052,12 @@ toute la transaction était annulée.
 **Règle** : dans une fusion, les colonnes sous contrainte d'unicité ne se copient qu'APRÈS la
 suppression (ou le vidage) de la ligne qui les porte. Lister les index uniques de la table avant
 d'écrire un « compléter les champs vides ».
+
+## L71 — `break-inside: avoid` sur une grande carte = page blanche à l'impression
+**Contexte** : 2026-12-11, impression des Absences : première page vide. La carte qui entoure le
+tableau portait `break-inside: avoid` (règle globale `.card`) : plus haute qu'une page, le
+navigateur la renvoyait entière en page 2.
+**Règle** : un écran qui imprime un long tableau pose `print-flow` sur sa racine (neutralise
+`break-inside` et `sticky`). Une orientation propre à un écran passe par une page nommée
+(`@page nom`) posée sur `<body>` le temps de l'impression (classe ajoutée au clic, retirée à
+`afterprint`) — `page:` sur un élément intérieur ne change pas la première feuille.
