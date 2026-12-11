@@ -86,7 +86,33 @@ const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const cle = (pid: string, iso: string) => `${pid}:${iso}`;
 
 type Choix = { posteId: string; ri: number | "nouvelle"; d: number; numero: string | null; remplace: string | null };
-type Menu = { posteId: string; ri: number; d: number; pid: string; x: number; y: number };
+// `d0` / `fin` : bornes de la barre cliquée (jours consécutifs de la même semaine).
+type Menu = { posteId: string; ri: number; d: number; d0: number; fin: number; pid: string; x: number; y: number };
+// Glisser d'une barre (2026-12-11) : poignée gauche / droite = étirer ou raccourcir,
+// milieu = déplacer. `cols` = bords des colonnes de jours mesurés au départ.
+type Glisse = {
+  pid: string;
+  posteId: string;
+  ri: number;
+  d0: number;
+  fin: number;
+  mode: "g" | "d" | "deplacer";
+  x0: number;
+  kPrise: number;
+  cols: { l: number; r: number }[];
+  haut: number;
+  bas: number;
+  nd: number;
+  nfin: number;
+  raison: string | null;
+  actif: boolean;
+};
+// Colonne de jour sous l'abscisse x (la plus proche si hors du tableau).
+function colonneSous(x: number, cols: { l: number; r: number }[]): number {
+  let k = 0;
+  for (let i = 0; i < cols.length; i += 1) if (x >= cols[i].l) k = i;
+  return k;
+}
 type Confirmation = { titre: string; lignes: string[]; bouton: string; alerte: boolean; action: () => void };
 type Segment = { d: number; span: number; type: "pers" | "vide" | "fermeOrdo" | "jourFerme" | "blanc"; pid: string | null };
 
@@ -168,6 +194,13 @@ export default function PlanningParPoste({
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  // Glisser d'une barre en cours (cadre pointillé) ; la ref sert aux écouteurs.
+  const [glisse, setGlisse] = useState<Glisse | null>(null);
+  const glisseRef = useRef<Glisse | null>(null);
+  const aGlisse = useRef(false);
+  const tableRef = useRef<HTMLTableElement>(null);
+  // Bulle des habilitations requises, au survol du nom d'un poste.
+  const [bulle, setBulle] = useState<{ x: number; y: number; nom: string; habs: string[] } | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const urlParams = useSearchParams();
@@ -224,10 +257,16 @@ export default function PlanningParPoste({
     return m;
   }, [motifs]);
   const equipesQuartSets = useMemo(() => equipesQuart.map((e) => new Set(e)), [equipesQuart]);
-  // Dernier jour affiché de chaque semaine : borne de la flèche » et des retraits.
+  // Premier et dernier jour affichés de chaque semaine : une barre ne sort jamais
+  // de sa semaine (déplacer, étirer).
   const finSemaine = useMemo(() => {
     const f: number[] = [];
     for (let i = 0; i < days.length; i += 1) f[days[i].wi] = i;
+    return f;
+  }, [days]);
+  const debutSemaine = useMemo(() => {
+    const f: number[] = [];
+    for (let i = days.length - 1; i >= 0; i -= 1) f[days[i].wi] = i;
     return f;
   }, [days]);
 
@@ -405,77 +444,98 @@ export default function PlanningParPoste({
     void placer(op, false);
   }
 
-  // » : prolonge jusqu'à la fin de la semaine, jour par jour. Ne force JAMAIS :
-  // un jour impossible est sauté et figure dans le compte rendu.
-  async function prolonger(pid: string, posteId: string, ri: number, dFin: number) {
-    const info = posteInfo.get(posteId);
-    const rg = rangees.get(posteId) ?? [];
-    if (!info) return;
-    const faits: string[] = [];
-    const sautes: string[] = [];
+  // Raison qui empêche d'écrire `pid` sur `posteId` (rangée `ri`) le jour d, ou
+  // null. Sert à étirer / déplacer une barre : un jour occupé BLOQUE (décision du
+  // 2026-12-11) — la barre s'arrête avant, on pose une autre affectation après.
+  const bloqueur = (pid: string, posteId: string, ri: number, d: number): string | null => {
+    if (days[d].closed) return "jour sans production";
+    const v = vals[cle(pid, days[d].iso)];
+    if (v === posteId) return null;
+    const ind = indispo(pid, d);
+    if (ind) return ind;
+    if (isPoste(v) && v && !estAttente(v)) return `déjà sur ${nomPoste(v)}`;
+    const occ = rangees.get(posteId)?.[ri]?.jours[d];
+    if (occ && occ !== pid) return `place tenue par ${court(occ)}`;
+    if (habManquantes(pid, posteId).length) return "habilitation manquante";
+    return null;
+  };
+  // Premier jour bloqué de [nd, nfin] hors de la barre actuelle [d0, fin], avec sa raison.
+  const plageBloquee = (pid: string, posteId: string, ri: number, d0: number, fin: number, nd: number, nfin: number): string | null => {
+    for (let d = nd; d <= nfin; d += 1) {
+      if (d >= d0 && d <= fin) continue;
+      const b = bloqueur(pid, posteId, ri, d);
+      if (b) return `${jourTxt(d)} : ${b}`;
+    }
+    return null;
+  };
+
+  // Change la plage d'une barre [d0, fin] -> [nd, nfin] (même semaine) : écrit
+  // d'abord les jours gagnés, puis retire les jours perdus. Étirer : un refus du
+  // serveur (coupure de 11 h…) arrête la barre avant ce jour. Déplacer : un refus
+  // annule les jours déjà écrits, la barre reste où elle était.
+  async function changerPlage(pid: string, posteId: string, ri: number, d0: number, fin: number, nd: number, nfin: number, deplacer: boolean, note: string | null) {
+    const numero = rangees.get(posteId)?.[ri]?.numero ?? null;
+    const ajouts: number[] = [];
+    for (let d = nd; d <= nfin; d += 1) if (d < d0 || d > fin) ajouts.push(d);
+    const retraits: number[] = [];
+    for (let d = d0; d <= fin; d += 1) if (d < nd || d > nfin) retraits.push(d);
+    if (!ajouts.length && !retraits.length) return;
+    const nom = persById.get(pid)?.label ?? court(pid);
+    setMenu(null);
     setOccupe(true);
-    // Jours que ce » peut écrire (cases vides de la suite) : le serveur les juge sur
-    // la valeur prolongée pour la coupure de 11 h, pas sur leur état d'avant.
-    const lot: string[] = [];
-    for (let d = dFin + 1; d <= finSemaine[days[dFin].wi]; d += 1) if (!vals[cle(pid, days[d].iso)]) lot.push(days[d].iso);
-    for (let d = dFin + 1; d <= finSemaine[days[dFin].wi]; d += 1) {
-      const j = jourTxt(d);
-      if (days[d].closed) {
-        sautes.push(`${j} : jour sans production`);
-        continue;
-      }
-      if (!ligneOuverte(info.ligneId, d)) {
-        sautes.push(`${j} : ligne fermée`);
-        continue;
-      }
-      const ind = indispo(pid, d);
-      if (ind) {
-        sautes.push(`${j} : ${ind}`);
-        continue;
-      }
-      const v = vals[cle(pid, days[d].iso)];
-      if (v === posteId) continue;
-      if (isPoste(v) && v && !estAttente(v)) {
-        sautes.push(`${j} : déjà sur ${nomPoste(v)}`);
-        continue;
-      }
-      if (habManquantes(pid, posteId).length) {
-        sautes.push(`${j} : habilitation`);
-        continue;
-      }
-      const place = rg[ri] && !rg[ri].jours[d] ? rg[ri] : rg.find((x) => !x.sur && !x.jours[d]);
-      if (!place) {
-        sautes.push(`${j} : poste complet`);
-        continue;
-      }
+    // Jours de la même opération : jugés ensemble pour la coupure de 11 h.
+    const lot = ajouts.map((d) => days[d].iso);
+    const faits: number[] = [];
+    let refus = "";
+    for (const d of ajouts) {
       const r = await envoyer({
         personne_id: pid,
         jour: days[d].iso,
         equipe_id: persById.get(pid)?.equipe_id ?? null,
         value: posteId,
         quart,
-        numero: place.numero,
+        numero,
         proteger: true,
         lot,
       });
-      if (r.ok) {
-        appliquerPlace(pid, posteId, days[d].iso, place.numero);
-        faits.push(j);
-      } else sautes.push(`${j} : ${r.statut === 428 ? "à confirmer (habilitation ou RH)" : r.message}`);
+      if (!r.ok) {
+        refus = `${jourTxt(d)} : ${r.statut === 428 ? "à confirmer (habilitation ou RH) — placez ce jour par le clic sur la case" : texteRefus(r, nom)}`;
+        break;
+      }
+      appliquerPlace(pid, posteId, days[d].iso, numero);
+      faits.push(d);
+    }
+    if (refus && deplacer) {
+      for (const d of faits) {
+        const r = await envoyerRetrait(pid, posteId, days[d].iso);
+        if (r.ok) appliquerRetrait(pid, days[d].iso);
+      }
+      setOccupe(false);
+      setToast(`Déplacement annulé — ${refus}`);
+      return;
+    }
+    let echec = "";
+    for (const d of retraits) {
+      const r = await envoyerRetrait(pid, posteId, days[d].iso);
+      if (r.ok) appliquerRetrait(pid, days[d].iso);
+      else echec = r.message;
     }
     setOccupe(false);
-    const n = faits.length;
+    const garde = [...faits, ...Array.from({ length: fin - d0 + 1 }, (_, i) => d0 + i).filter((d) => d >= nd && d <= nfin)].sort((x, y) => x - y);
+    const plage = garde.length ? (garde.length === 1 ? jourTxt(garde[0]) : `${jourTxt(garde[0])} → ${jourTxt(garde[garde.length - 1])}`) : "aucun jour";
     setToast(
-      `${court(pid)} : ${n} jour${n > 1 ? "s" : ""} ajouté${n > 1 ? "s" : ""} sur ${nomPoste(posteId)}.` +
-        (sautes.length ? ` Non placé — ${sautes.join(" · ")}` : ""),
+      `${court(pid)} sur ${nomPoste(posteId)} : ${plage}.` +
+        (refus ? ` Arrêt — ${refus}` : note ? ` ${note}` : "") +
+        (echec ? ` ${echec}` : ""),
     );
   }
 
-  async function retirerJusquaFin(pid: string, posteId: string, d0: number) {
+  async function retirerBarre(pid: string, posteId: string, d0: number, fin: number) {
+    setMenu(null);
     setOccupe(true);
     let n = 0;
     let echec = "";
-    for (let d = d0; d <= finSemaine[days[d0].wi]; d += 1) {
+    for (let d = d0; d <= fin; d += 1) {
       if (vals[cle(pid, days[d].iso)] !== posteId) continue;
       const r = await envoyerRetrait(pid, posteId, days[d].iso);
       if (r.ok) {
@@ -498,11 +558,122 @@ export default function PlanningParPoste({
   }
   // Jour visé dans une barre fusionnée : d'après la position du clic.
   function clicBarre(e: React.MouseEvent<HTMLElement>, posteId: string, ri: number, seg: Segment) {
+    // Fin d'un glisser : le clic qui suit n'ouvre pas le menu.
+    if (aGlisse.current) {
+      aGlisse.current = false;
+      return;
+    }
     const r = e.currentTarget.getBoundingClientRect();
     const k = Math.min(seg.span - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * seg.span)));
-    const x = Math.min(e.clientX, window.innerWidth - 250);
-    const y = r.bottom + 230 > window.innerHeight ? r.top - 214 : r.bottom + 4;
-    setMenu({ posteId, ri, d: seg.d + k, pid: seg.pid ?? "", x, y });
+    const x = Math.min(e.clientX, window.innerWidth - 290);
+    const y = r.bottom + 340 > window.innerHeight ? Math.max(8, r.top - 334) : r.bottom + 4;
+    setMenu({ posteId, ri, d: seg.d + k, d0: seg.d, fin: seg.d + seg.span - 1, pid: seg.pid ?? "", x, y });
+  }
+
+  // ─── Glisser une barre (poignées = durée, milieu = déplacement) ─────────────
+  const majGlisse = (g: Glisse | null) => {
+    glisseRef.current = g;
+    setGlisse(g);
+  };
+  // Nouvelle plage d'après l'abscisse du pointeur, bornée à la semaine de la barre.
+  const calculerGlisse = (g: Glisse, x: number): Glisse => {
+    const wi = days[g.d0].wi;
+    const deb = debutSemaine[wi];
+    const finW = finSemaine[wi];
+    const k = Math.min(finW, Math.max(deb, colonneSous(x, g.cols)));
+    if (g.mode === "deplacer") {
+      const len = g.fin - g.d0;
+      const nd = Math.min(finW - len, Math.max(deb, g.d0 + k - g.kPrise));
+      return { ...g, nd, nfin: nd + len, raison: plageBloquee(g.pid, g.posteId, g.ri, g.d0, g.fin, nd, nd + len) };
+    }
+    let nd = g.d0;
+    let nfin = g.fin;
+    let raison: string | null = null;
+    if (g.mode === "d") {
+      nfin = Math.max(g.d0, Math.min(k, g.fin));
+      for (let d = g.fin + 1; d <= k; d += 1) {
+        const b = bloqueur(g.pid, g.posteId, g.ri, d);
+        if (b) {
+          raison = `${jourTxt(d)} : ${b} — la barre s'arrête avant ; posez une nouvelle affectation après.`;
+          break;
+        }
+        nfin = d;
+      }
+    } else {
+      nd = Math.min(g.fin, Math.max(k, g.d0));
+      for (let d = g.d0 - 1; d >= k; d -= 1) {
+        const b = bloqueur(g.pid, g.posteId, g.ri, d);
+        if (b) {
+          raison = `${jourTxt(d)} : ${b} — la barre s'arrête après ; posez une nouvelle affectation avant.`;
+          break;
+        }
+        nd = d;
+      }
+    }
+    return { ...g, nd, nfin, raison };
+  };
+  function demarrerGlisse(e: React.PointerEvent<HTMLElement>, mode: Glisse["mode"], pid: string, posteId: string, ri: number, seg: Segment) {
+    if (e.button !== 0) return;
+    const ths = tableRef.current?.querySelectorAll<HTMLElement>("thead th[data-d]");
+    const td = e.currentTarget.closest("td");
+    if (!ths || ths.length !== days.length || !td) return;
+    if (mode !== "deplacer") {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const cols = Array.from(ths).map((t) => {
+      const r = t.getBoundingClientRect();
+      return { l: r.left, r: r.right };
+    });
+    const rt = td.getBoundingClientRect();
+    const fin = seg.d + seg.span - 1;
+    majGlisse({
+      pid,
+      posteId,
+      ri,
+      d0: seg.d,
+      fin,
+      mode,
+      x0: e.clientX,
+      kPrise: colonneSous(e.clientX, cols),
+      cols,
+      haut: rt.top,
+      bas: rt.bottom,
+      nd: seg.d,
+      nfin: fin,
+      raison: null,
+      actif: mode !== "deplacer",
+    });
+    const bouge = (ev: PointerEvent) => {
+      const g = glisseRef.current;
+      if (!g) return;
+      if (!g.actif && Math.abs(ev.clientX - g.x0) < 6) return;
+      majGlisse(calculerGlisse({ ...g, actif: true }, ev.clientX));
+    };
+    const fini = () => {
+      document.removeEventListener("pointermove", bouge);
+      document.removeEventListener("pointerup", fini);
+      document.removeEventListener("pointercancel", fini);
+      const g = glisseRef.current;
+      majGlisse(null);
+      if (!g || !g.actif) return;
+      aGlisse.current = true;
+      setTimeout(() => {
+        aGlisse.current = false;
+      }, 0);
+      if (g.mode === "deplacer" && g.raison) {
+        setToast(`Déplacement impossible — ${g.raison}`);
+        return;
+      }
+      if (g.nd === g.d0 && g.nfin === g.fin) {
+        if (g.raison) setToast(g.raison);
+        return;
+      }
+      void changerPlage(g.pid, g.posteId, g.ri, g.d0, g.fin, g.nd, g.nfin, g.mode === "deplacer", g.raison);
+    };
+    document.addEventListener("pointermove", bouge);
+    document.addEventListener("pointerup", fini);
+    document.addEventListener("pointercancel", fini);
   }
 
   // ─── Candidats du panneau ───────────────────────────────────────────────────
@@ -574,8 +745,7 @@ export default function PlanningParPoste({
     const pers = persById.get(pid);
     const manque = !po.attente && habManquantes(pid, po.id).length > 0;
     const repere = recherche !== "" && !!pers && norm(pers.label).includes(recherche);
-    const fin = seg.d + seg.span - 1;
-    const avecFleche = peutEcrire && !!pers?.editable && !po.attente && fin < finSemaine[days[seg.d].wi];
+    const mobile = peutEcrire && !!pers?.editable && !po.attente;
     const classes = [
       s.barre,
       po.titulaires.includes(pid) ? s.titulaire : "",
@@ -587,34 +757,37 @@ export default function PlanningParPoste({
     ]
       .filter(Boolean)
       .join(" ");
-    const titre = `${pers?.label ?? "?"}${po.titulaires.includes(pid) ? " · titulaire" : ""}${manque ? ` · sans ${habManquantes(pid, po.id).join(", ")}` : ""}`;
+    const titre = `${pers?.label ?? "?"}${po.titulaires.includes(pid) ? " · titulaire" : ""}${manque ? ` · sans ${habManquantes(pid, po.id).join(", ")}` : ""}${mobile ? " — clic : bouger · glisser : déplacer · bords : durée" : ""}`;
     return (
       <div
         role="button"
         tabIndex={0}
-        className={classes}
+        className={`${classes}${mobile ? ` ${s.mobile}` : ""}`}
         title={titre}
+        onPointerDown={mobile ? (e) => demarrerGlisse(e, "deplacer", pid, po.id, ri, seg) : undefined}
         style={pers?.interim && !po.attente ? { background: pers.fondNom ?? INTERIM_BG, color: "#1c1f23" } : undefined}
         onClick={(e) => clicBarre(e, po.id, ri, seg)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") setMenu({ posteId: po.id, ri, d: seg.d, pid, x: 200, y: 200 });
+          if (e.key === "Enter") setMenu({ posteId: po.id, ri, d: seg.d, d0: seg.d, fin: seg.d + seg.span - 1, pid, x: 200, y: 200 });
         }}
       >
         <span className={s.nom}>{pers?.court ?? "?"}</span>
         {manque && <span className={s.drapeau}>hab.</span>}
-        {avecFleche && (
-          <button
-            type="button"
-            className={s.prolonger}
-            title={`Prolonger jusqu'à ${days[finSemaine[days[seg.d].wi]].nom.toLowerCase()}`}
-            aria-label="Prolonger jusqu'à la fin de la semaine"
-            onClick={(e) => {
-              e.stopPropagation();
-              void prolonger(pid, po.id, ri, fin);
-            }}
-          >
-            »
-          </button>
+        {mobile && (
+          <>
+            <span
+              className={`${s.poignee} ${s.poigneeG}`}
+              title="Tirer pour allonger ou raccourcir par l'avant"
+              onPointerDown={(e) => demarrerGlisse(e, "g", pid, po.id, ri, seg)}
+              onClick={(e) => e.stopPropagation()}
+            />
+            <span
+              className={`${s.poignee} ${s.poigneeD}`}
+              title="Tirer pour allonger ou raccourcir par l'arrière"
+              onPointerDown={(e) => demarrerGlisse(e, "d", pid, po.id, ri, seg)}
+              onClick={(e) => e.stopPropagation()}
+            />
+          </>
         )}
       </div>
     );
@@ -675,9 +848,10 @@ export default function PlanningParPoste({
         ))}
       </tr>
       <tr>
-        {days.map((d) => (
+        {days.map((d, i) => (
           <th
             key={d.iso}
+            data-d={i}
             className={`${s.hJour}${d.firstOfWeek ? ` ${s.sep}` : ""}${d.closed ? ` ${s.jourFerme}` : d.iso === todayIso ? ` ${s.jourAuj}` : ""}`}
             title={d.closed ? "Jour sans production sur ce quart" : undefined}
           >
@@ -742,7 +916,7 @@ export default function PlanningParPoste({
       </div>
 
       <div className={`card ${s.carte}${occupe ? ` ${s.occupe}` : ""}`} onScroll={() => setMenu(null)}>
-        <table className={s.grille}>
+        <table ref={tableRef} className={s.grille}>
           <colgroup>
             <col style={{ width: 210 }} />
             {days.map((d) => (
@@ -824,20 +998,24 @@ export default function PlanningParPoste({
                             <tr key={ri}>
                               {ri === 0 && (
                                 <td className={s.poste} rowSpan={rg.length + 1}>
-                                  <div className={s.posteNom} title={po.nom}>
-                                    {po.court}
+                                  <div className={s.posteNom}>
+                                    <span
+                                      className={s.posteSurvol}
+                                      onMouseEnter={(e) => {
+                                        const r = e.currentTarget.getBoundingClientRect();
+                                        setBulle({ x: r.left, y: r.bottom + 6, nom: po.nom, habs });
+                                      }}
+                                      onMouseLeave={() => setBulle(null)}
+                                    >
+                                      {po.court}
+                                    </span>
+                                    <span className={s.effectif}>(effectif {po.effectif})</span>
                                   </div>
-                                  <div className={s.posteMeta}>
-                                    <span>effectif {po.effectif}</span>
-                                    {habs.map((h) => (
-                                      <span key={h} className={`${s.puce} ${s.puceHab}`}>
-                                        {h}
-                                      </span>
-                                    ))}
-                                    {po.titulaires.length > 0 && (
+                                  {po.titulaires.length > 0 && (
+                                    <div className={s.posteMeta}>
                                       <span title="Titulaire(s) du poste">tit. {po.titulaires.map((t) => court(t)).join(", ")}</span>
-                                    )}
-                                  </div>
+                                    </div>
+                                  )}
                                 </td>
                               )}
                               {cellules(po, l.ligneId, ri, r, premiereVide)}
@@ -932,6 +1110,38 @@ export default function PlanningParPoste({
         </div>
       )}
 
+      {glisse?.actif && glisse.cols[glisse.nd] && glisse.cols[glisse.nfin] && (
+        <div
+          className={`${s.fantome}${glisse.mode === "deplacer" && glisse.raison ? ` ${s.fantomeRefus}` : ""}`}
+          style={{
+            left: glisse.cols[glisse.nd].l + 2,
+            width: glisse.cols[glisse.nfin].r - glisse.cols[glisse.nd].l - 4,
+            top: glisse.haut + 2,
+            height: glisse.bas - glisse.haut - 4,
+          }}
+        >
+          {glisse.raison && <span>{glisse.raison}</span>}
+        </div>
+      )}
+
+      {bulle && (
+        <div className={s.bulle} style={{ left: bulle.x, top: bulle.y }}>
+          <strong>{bulle.nom}</strong>
+          {bulle.habs.length ? (
+            <>
+              Habilitations requises :
+              <ul>
+                {bulle.habs.map((h) => (
+                  <li key={h}>{h}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            "Aucune habilitation requise."
+          )}
+        </div>
+      )}
+
       {menu && posteMenu && (
         <div className={s.menu} data-menu-pp style={{ left: menu.x, top: menu.y }}>
           <div className={s.menuTitre}>
@@ -941,9 +1151,55 @@ export default function PlanningParPoste({
             </span>
           </div>
           {persMenu?.editable && !posteMenu.attente && (
-            <button type="button" onClick={() => ouvrirChoix(menu.posteId, menu.ri, menu.d, menu.pid)}>
-              Remplacer par…
-            </button>
+            <>
+              <div className={s.menuGroupe}>
+                <div className={s.menuLabel}>Bouger</div>
+                <div className={s.menuRang}>
+                  <button
+                    type="button"
+                    disabled={menu.d0 <= debutSemaine[days[menu.d0].wi] || !!plageBloquee(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 - 1, menu.fin - 1)}
+                    title={menu.d0 > debutSemaine[days[menu.d0].wi] ? plageBloquee(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 - 1, menu.fin - 1) ?? undefined : "Début de semaine"}
+                    onClick={() => void changerPlage(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 - 1, menu.fin - 1, true, null)}
+                  >
+                    ◀ Un jour avant
+                  </button>
+                  <button
+                    type="button"
+                    disabled={menu.fin >= finSemaine[days[menu.d0].wi] || !!plageBloquee(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 + 1, menu.fin + 1)}
+                    title={menu.fin < finSemaine[days[menu.d0].wi] ? plageBloquee(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 + 1, menu.fin + 1) ?? undefined : "Fin de semaine"}
+                    onClick={() => void changerPlage(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, menu.d0 + 1, menu.fin + 1, true, null)}
+                  >
+                    Un jour après ▶
+                  </button>
+                </div>
+              </div>
+              <div className={s.menuGroupe}>
+                <div className={s.menuLabel}>Déplacer vers (premier jour)</div>
+                <div className={s.menuRang}>
+                  {days.map((dj, i) => {
+                    if (dj.wi !== days[menu.d0].wi) return null;
+                    const nfin = i + menu.fin - menu.d0;
+                    const hors = nfin > finSemaine[dj.wi];
+                    const raison = hors ? "Dépasse la fin de semaine" : plageBloquee(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, i, nfin);
+                    return (
+                      <button
+                        key={dj.iso}
+                        type="button"
+                        className={`${s.menuJour}${i === menu.d0 ? ` ${s.menuJourIci}` : ""}`}
+                        disabled={i === menu.d0 || !!raison}
+                        title={i === menu.d0 ? "Position actuelle" : raison ?? `À partir du ${jourTxt(i)}`}
+                        onClick={() => void changerPlage(menu.pid, menu.posteId, menu.ri, menu.d0, menu.fin, i, nfin, true, null)}
+                      >
+                        {dj.nom.slice(0, 2)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <button type="button" onClick={() => ouvrirChoix(menu.posteId, menu.ri, menu.d, menu.pid)}>
+                Remplacer par…
+              </button>
+            </>
           )}
           {persMenu?.editable && (
             <button
@@ -954,19 +1210,12 @@ export default function PlanningParPoste({
                 void retirer(m.pid, m.posteId, m.d, true);
               }}
             >
-              Retirer ce jour
+              Retirer ce jour ({jourTxt(menu.d)})
             </button>
           )}
-          {persMenu?.editable && (
-            <button
-              type="button"
-              onClick={() => {
-                const m = menu;
-                setMenu(null);
-                void retirerJusquaFin(m.pid, m.posteId, m.d);
-              }}
-            >
-              Retirer jusqu&apos;à {days[finSemaine[days[menu.d].wi]].nom.toLowerCase()}
+          {persMenu?.editable && menu.fin > menu.d0 && (
+            <button type="button" className={s.menuDanger} onClick={() => void retirerBarre(menu.pid, menu.posteId, menu.d0, menu.fin)}>
+              Retirer toute la barre ({jourTxt(menu.d0)} → {jourTxt(menu.fin)})
             </button>
           )}
           {!persMenu?.editable && (

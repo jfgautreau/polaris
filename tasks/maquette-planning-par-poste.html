@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette — Planning, vue Par poste (proposition)</title>
+<style>
+  :root { --border:#e2e8f0; --muted:#64748b; --row:32px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:#1e293b; background:#f1f5f9; }
+  header.intro { padding: 14px 20px 6px; }
+  header.intro h1 { margin: 0 0 4px; font-size: 18px; }
+  header.intro p { margin: 0; color: var(--muted); max-width: 1100px; }
+  .wrap { display: grid; grid-template-columns: 1fr 330px; gap: 14px; padding: 10px 20px 20px; align-items: start; }
+  .carte { background:#fff; border:1px solid var(--border); border-radius:10px; overflow:auto; position:relative; }
+  table { border-collapse: separate; border-spacing:0; table-layout:fixed; width:100%; min-width:1000px; font-size:12.5px; }
+  th, td { height: var(--row); padding:0 2px; border-bottom:1px solid #eef0f3; white-space:nowrap; overflow:hidden; }
+  thead th { position:sticky; background:#fff; text-align:center; font-weight:600; z-index:3; border-bottom:1px solid #cbd5e1; }
+  .hS { top:0; height:26px; }
+  .hJ { top:26px; border-bottom:2px solid #94a3b8 !important; }
+  .auj { background:#dbeafe !important; }
+  .sep { border-left:3px solid #94a3b8 !important; }
+  .coin { left:0; z-index:5 !important; }
+  .poste { position:sticky; left:0; z-index:2; background:#fff; border-right:1px solid #cbd5e1; text-align:left; padding:0 8px !important; }
+  .posteNom { font-weight:650; cursor:help; display:inline-block; max-width:100%; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; }
+  .eff { color:#94a3b8; font-size:11px; font-weight:500; margin-left:4px; }
+  .tit { display:block; color:var(--muted); font-size:10.5px; line-height:1.1; margin-top:-2px; }
+  .poste.avecTit { line-height:1.15; }
+  .occ { display:flex; align-items:center; justify-content:center; height:24px; border-radius:5px; background:repeating-linear-gradient(135deg,#f1f5f9 0 6px,#e2e8f0 6px 12px); color:var(--muted); font-size:10.5px; }
+  .barre { cursor:grab; } .barre.enDeplacement { opacity:.45; }
+  .fantome.refus { border-color:#b91c1c; background:rgba(185,28,28,.08); }
+  .alerte { position:fixed; left:50%; bottom:18px; transform:translateX(-50%); background:#7f1d1d; color:#fff; padding:8px 14px; border-radius:8px; font-size:12.5px; box-shadow:0 8px 24px rgba(15,23,42,.25); display:none; z-index:70; max-width:640px; }
+  .service td { background:#f4f5f7; font-weight:700; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); height:26px; }
+  .service td:first-child, .ligne td:first-child { position:sticky; left:0; z-index:2; }
+  .ligne td { font-weight:650; height:26px; border-bottom:1px solid #cbd5e1; background:#fafbfc; }
+  .ligne .besoin { color:var(--muted); font-weight:500; font-size:11px; }
+  .finPoste td:not(.poste) { border-bottom:1px solid #cbd5e1; }
+  .case { padding:2px !important; position:relative; }
+  .barre { position:relative; display:flex; align-items:center; height:24px; border-radius:5px; padding:0 14px; background:#e8eefc; color:#1e3a8a; cursor:pointer; user-select:none; }
+  .barre.tit-b { font-weight:700; }
+  .barre.interim { background:#fff3b0; color:#1c1f23; }
+  .barre .nom { overflow:hidden; text-overflow:ellipsis; flex:1; text-align:center; }
+  .barre.sel { outline:2px solid #2563eb; outline-offset:-2px; }
+  .poignee { position:absolute; top:3px; bottom:3px; width:9px; border-radius:3px; cursor:ew-resize; opacity:0; display:flex; align-items:center; justify-content:center; }
+  .poignee::before { content:""; width:3px; height:12px; border-left:1px solid #1d4ed8; border-right:1px solid #1d4ed8; }
+  .poignee.g { left:2px; } .poignee.d { right:2px; }
+  .barre:hover .poignee, .barre.sel .poignee { opacity:1; background:#fff; }
+  .vide { display:flex; align-items:center; justify-content:center; height:24px; border-radius:5px; background:#fef2f2; color:#b91c1c; font-weight:600; border:1px dashed #b91c1c; cursor:pointer; }
+  .fantome { position:absolute; top:2px; height:24px; border-radius:5px; border:2px dashed #2563eb; background:rgba(37,99,235,.08); pointer-events:none; z-index:4; }
+  .ajout td { height:16px; border-bottom:1px solid #cbd5e1; }
+  .ajouter { width:100%; height:12px; border:1px dashed #cbd5e1; border-radius:4px; background:none; color:var(--muted); font-size:10px; line-height:1; cursor:pointer; opacity:0; }
+  .ajout:hover .ajouter { opacity:1; }
+  tfoot td { position:sticky; bottom:0; background:#fff; font-weight:600; text-align:center; border-top:1px solid #cbd5e1; }
+  .couv { display:inline-block; min-width:40px; padding:1px 6px; border-radius:5px; }
+  .ok { background:#dcfce7; color:#15803d; } .ko { background:#fef2f2; color:#b91c1c; }
+
+  .bulle { position:fixed; z-index:50; background:#0f172a; color:#fff; border-radius:8px; padding:8px 10px; font-size:12px; max-width:280px; box-shadow:0 8px 24px rgba(15,23,42,.25); pointer-events:none; display:none; }
+  .bulle b { display:block; margin-bottom:4px; }
+  .bulle ul { margin:0; padding-left:16px; }
+  .menu { position:fixed; z-index:60; min-width:250px; background:#fff; border:1px solid var(--border); border-radius:10px; box-shadow:0 8px 24px rgba(15,23,42,.18); display:none; overflow:hidden; }
+  .menu .t { padding:8px 12px; border-bottom:1px solid var(--border); background:#f8fafc; }
+  .menu .t span { display:block; color:var(--muted); font-size:11.5px; }
+  .menu .grp { padding:6px 8px; border-bottom:1px solid #f1f5f9; }
+  .menu .lab { font-size:10.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:2px 4px 4px; }
+  .menu .rang { display:flex; gap:6px; }
+  .menu button { font:inherit; border:1px solid var(--border); background:#fff; color:#1e293b; border-radius:6px; padding:4px 8px; cursor:pointer; }
+  .menu button:hover { background:#eff6ff; border-color:#93c5fd; }
+  .menu button:disabled { opacity:.4; cursor:default; background:#fff; }
+  .menu .jours button { width:34px; padding:4px 0; }
+  .menu .jours button.ici { background:#dbeafe; border-color:#60a5fa; font-weight:700; }
+  .menu .lien { display:block; width:100%; text-align:left; border:0; border-radius:0; padding:7px 12px; }
+  .menu .lien.danger { color:#b91c1c; }
+
+  aside { background:#fff; border:1px solid var(--border); border-radius:10px; padding:14px 16px; position:sticky; top:10px; }
+  aside h2 { font-size:14px; margin:0 0 8px; }
+  aside ol { margin:0; padding-left:18px; }
+  aside li { margin-bottom:9px; }
+  aside .tag { display:inline-block; font-size:10.5px; font-weight:700; border-radius:4px; padding:0 5px; margin-right:4px; }
+  .nouv { background:#dcfce7; color:#15803d; } .ret { background:#fee2e2; color:#b91c1c; } .chg { background:#e0e7ff; color:#3730a3; }
+  .essai { margin-top:12px; padding:8px 10px; background:#eff6ff; border-radius:8px; color:#1e3a8a; font-size:12px; }
+  .journal { margin-top:8px; font-size:11.5px; color:var(--muted); min-height:32px; }
+</style>
+</head>
+<body>
+<header class="intro">
+  <h1>Planning — vue « Par poste » · proposition à valider</h1>
+  <p>Maquette cliquable, noms fictifs. Survolez un nom de poste, cliquez sur une personne, tirez les poignées aux deux bouts d'une barre.
+     Rien n'est enregistré : c'est seulement pour valider l'écran avant de coder.</p>
+</header>
+
+<div class="wrap">
+  <div class="carte">
+    <table id="grille">
+      <colgroup><col style="width:230px"><col><col><col><col><col></colgroup>
+      <thead>
+        <tr><th class="hS coin"></th><th class="hS sep" colspan="5">Semaine 51 · Matin</th></tr>
+        <tr><th class="hJ coin">Poste</th>
+          <th class="hJ sep">Lun 14</th><th class="hJ">Mar 15</th><th class="hJ auj">Mer 16</th><th class="hJ">Jeu 17</th><th class="hJ">Ven 18</th></tr>
+      </thead>
+      <tbody id="corps"></tbody>
+      <tfoot><tr><td class="poste">Couverture</td>
+        <td class="sep"><span class="couv ko">5/6</span></td><td><span class="couv ok">6/6</span></td><td><span class="couv ok">6/6</span></td><td><span class="couv ko">5/6</span></td><td><span class="couv ko">4/6</span></td></tr></tfoot>
+    </table>
+  </div>
+
+  <aside>
+    <h2>Ce qui change</h2>
+    <ol>
+      <li><span class="tag ret">retiré</span>Les cadres rouges des habilitations sous le nom du poste. <span class="tag nouv">nouveau</span>Elles s'affichent dans une <b>bulle au survol du nom</b>. Les titulaires restent écrits en petit sous le nom.</li>
+      <li><span class="tag chg">changé</span>L'effectif passe <b>en petit, grisé, au bout du nom</b> : « Chargement thermo <span style="color:#94a3b8;font-size:11px">(effectif 2)</span> ». Une seule ligne par poste au lieu de deux.</li>
+      <li><span class="tag ret">retiré</span>La petite flèche » « jusqu'à vendredi ».</li>
+      <li><span class="tag nouv">nouveau</span><b>Poignées aux deux bouts</b> de chaque barre (au survol) : on tire à droite ou à gauche pour <b>allonger ou raccourcir</b> d'un, deux, trois jours, devant ou derrière. Un cadre pointillé montre le résultat pendant qu'on tire.<br><b>Jour occupé</b> (absence, TP, autre poste, hachuré) : la barre <b>s'arrête avant</b> et un message l'explique ; pour couvrir les jours d'après, on pose une nouvelle affectation après l'absence.</li>
+      <li><span class="tag nouv">nouveau</span><b>Clic sur une case</b> = menu : <b>◀ un jour avant</b>, <b>un jour après ▶</b>, ou <b>déplacer vers</b> un jour de la semaine (Lu Ma Me Je Ve). Le menu garde Remplacer, Retirer ce jour, Retirer la barre, Voir au Planning.</li>
+      <li><span class="tag nouv">nouveau</span><b>Glisser la barre</b> : on l'attrape par le milieu et on la dépose sur d'autres jours de sa rangée (cadre rouge = impossible : jour occupé ou autre barre).</li>
+      <li><span class="tag chg">changé</span>La rangée « + ajouter » est plus fine (16 px au lieu de 18 px), toujours visible au survol seulement.</li>
+    </ol>
+    <div class="essai"><b>À essayer :</b> survolez « Chargement thermo » ; tirez la poignée droite de « Dupuis C. » vers vendredi (absente jeudi : la barre s'arrête mercredi) ; glissez « Leroy M. » d'un jour.</div>
+    <div class="journal" id="journal"></div>
+  </aside>
+</div>
+
+<div class="bulle" id="bulle"></div>
+<div class="menu" id="menu"></div>
+<div class="alerte" id="alerte"></div>
+
+<script>
+const JOURS = ["Lun 14","Mar 15","Mer 16","Jeu 17","Ven 18"];
+const CJ = ["Lu","Ma","Me","Je","Ve"];
+// Données fictives : chaque rangée = liste de barres {nom, d (début), n (nb de jours), tit?, interim?}
+const DATA = [
+  { service: "Cuisson", lignes: [
+    { ligne: "Ligne 1", besoin: 4, postes: [
+      { nom: "Chargement thermo", eff: 2, habs: ["CACES R489 cat. 3", "Habilitation électrique BS"], tit: ["Martin L.", "Dupuis C."],
+        rangees: [ [{nom:"Martin L.", d:0, n:5, tit:true}], [{nom:"Dupuis C.", d:0, n:2, tit:true}, {nom:"Roche A.", d:3, n:1, interim:true}] ] },
+      { nom: "Vento", eff: 1, habs: ["Hygiène HACCP niveau 2"], tit: ["Bernard S."],
+        rangees: [ [{nom:"Bernard S.", d:0, n:3, tit:true}, {nom:"Petit J.", d:3, n:1}] ] },
+      { nom: "Conditionnement", eff: 1, habs: [], tit: [],
+        rangees: [ [{nom:"Leroy M.", d:1, n:3}] ] },
+    ]},
+  ]},
+];
+// Jours où la personne est déjà prise ailleurs (affichés hachurés sur sa rangée).
+const OCC = { "Dupuis C.": { 3: "absente (congé)" }, "Leroy M.": { 4: "TP" }, "Bernard S.": { 4: "sur Conditionnement" } };
+const occupe = (nom, d) => (OCC[nom] ?? {})[d];
+function libreP(rg, b, d0, n) { if (!libre(rg, b, d0, n)) return false; for (let d = d0; d < d0 + n; d++) if (occupe(b.nom, d)) return false; return true; }
+let tAlerte; function alerte(t) { const a = document.getElementById("alerte"); a.textContent = t; a.style.display = "block"; clearTimeout(tAlerte); tAlerte = setTimeout(() => a.style.display = "none", 4500); }
+// Places vides requises (rouge « à pourvoir ») recalculées à chaque rendu.
+const corps = document.getElementById("corps");
+const journal = (t) => { document.getElementById("journal").textContent = t; };
+
+function rendre() {
+  corps.innerHTML = "";
+  for (const s of DATA) {
+    corps.insertAdjacentHTML("beforeend", `<tr class="service"><td colspan="6">${s.service}</td></tr>`);
+    for (const l of s.lignes) {
+      corps.insertAdjacentHTML("beforeend", `<tr class="ligne"><td>${l.ligne} <span class="besoin">· besoin ${l.besoin}</span></td><td colspan="5"></td></tr>`);
+      l.postes.forEach((p, pi) => {
+        const nbR = Math.max(p.rangees.length, p.eff);
+        for (let ri = 0; ri < nbR; ri++) {
+          const tr = document.createElement("tr");
+          if (ri === 0) {
+            const td = document.createElement("td");
+            td.className = "poste" + (p.tit.length ? " avecTit" : ""); td.rowSpan = nbR + 1;
+            td.innerHTML = `<span class="posteNom" data-pi="${pi}">${p.nom}</span><span class="eff">(effectif ${p.eff})</span>` + (p.tit.length ? `<span class="tit">tit. ${p.tit.join(", ")}</span>` : "");
+            tr.appendChild(td);
+          }
+          const barres = (p.rangees[ri] ?? []).slice().sort((a,b)=>a.d-b.d);
+          let d = 0;
+          while (d < 5) {
+            const b = barres.find((x) => x.d === d);
+            const td = document.createElement("td");
+            td.className = "case" + (d === 0 ? " sep" : "");
+            if (b) {
+              td.colSpan = b.n;
+              const div = document.createElement("div");
+              div.className = "barre" + (b.tit ? " tit-b" : "") + (b.interim ? " interim" : "");
+              div.innerHTML = `<span class="poignee g" title="Tirer pour allonger / raccourcir par l'avant"></span><span class="nom">${b.nom}</span><span class="poignee d" title="Tirer pour allonger / raccourcir par l'arrière"></span>`;
+              div._b = b; div._rg = p.rangees[ri]; div._p = p;
+              td.appendChild(div);
+              d += b.n;
+            } else {
+              const prop = barres[0]?.nom; const oc = prop && occupe(prop, d);
+              if (oc) td.innerHTML = `<div class="occ" title="${prop} : ${oc}">${prop.split(" ")[0]} · ${oc}</div>`;
+              else if (ri < p.eff) td.innerHTML = `<div class="vide" title="Place à pourvoir — cliquer pour choisir">à pourvoir</div>`;
+              d += 1;
+            }
+            tr.appendChild(td);
+          }
+          if (ri === nbR - 1) tr.classList.add("finPoste");
+          corps.appendChild(tr);
+        }
+        corps.insertAdjacentHTML("beforeend", `<tr class="ajout">${[0,1,2,3,4].map(i=>`<td${i===0?' class="sep"':''}><button class="ajouter">+ ajouter</button></td>`).join("")}</tr>`);
+      });
+    }
+  }
+}
+rendre();
+
+// ---- Bulle au survol du nom de poste ----
+const bulle = document.getElementById("bulle");
+const tousPostes = DATA.flatMap(s => s.lignes.flatMap(l => l.postes));
+corps.addEventListener("mouseover", (e) => {
+  const n = e.target.closest(".posteNom"); if (!n) return;
+  const p = tousPostes[+n.dataset.pi];
+  const r = n.getBoundingClientRect();
+  bulle.innerHTML = `<b>${p.nom}</b>` +
+    (p.habs.length ? `Habilitations requises :<ul>${p.habs.map(h=>`<li>${h}</li>`).join("")}</ul>` : `Aucune habilitation requise.`) +
+    "";
+  bulle.style.left = (r.left) + "px"; bulle.style.top = (r.bottom + 6) + "px"; bulle.style.display = "block";
+});
+corps.addEventListener("mouseout", (e) => { if (e.target.closest(".posteNom")) bulle.style.display = "none"; });
+
+// ---- Menu au clic sur une barre ----
+const menu = document.getElementById("menu");
+let selDiv = null;
+function fermerMenu() { menu.style.display = "none"; if (selDiv) selDiv.classList.remove("sel"); selDiv = null; }
+function libre(rg, b, d0, n) { return rg.every(x => x === b || x.d + x.n <= d0 || x.d >= d0 + n); }
+function ouvrirMenu(div, x, y) {
+  fermerMenu(); selDiv = div; div.classList.add("sel");
+  const b = div._b, rg = div._rg;
+  const jours = b.n === 1 ? JOURS[b.d] : `${JOURS[b.d]} → ${JOURS[b.d + b.n - 1]}`;
+  const avantOk = b.d > 0 && libreP(rg, b, b.d - 1, b.n);
+  const apresOk = b.d + b.n < 5 && libreP(rg, b, b.d + 1, b.n);
+  menu.innerHTML = `<div class="t"><b>${b.nom}</b><span>${div._p.nom} · ${jours}</span></div>
+    <div class="grp"><div class="lab">Bouger</div><div class="rang">
+      <button data-a="avant" ${avantOk?"":"disabled"}>◀ Un jour avant</button>
+      <button data-a="apres" ${apresOk?"":"disabled"}>Un jour après ▶</button></div></div>
+    <div class="grp"><div class="lab">Déplacer vers (début)</div><div class="rang jours">
+      ${CJ.map((c,i)=>`<button data-a="vers" data-d="${i}" class="${i===b.d?"ici":""}" ${i+b.n<=5 && libreP(rg,b,i,b.n)?"":"disabled"}>${c}</button>`).join("")}</div></div>
+    <button class="lien" data-a="remplacer">Remplacer par…</button>
+    <button class="lien" data-a="retirerjour">Retirer ce jour (${JOURS[b.d]})</button>
+    <button class="lien danger" data-a="retirer">Retirer toute la barre</button>
+    <button class="lien" data-a="voir">Voir au Planning</button>`;
+  menu.style.display = "block";
+  const w = 260; menu.style.left = Math.min(x, innerWidth - w - 10) + "px"; menu.style.top = Math.min(y + 8, innerHeight - 290) + "px";
+}
+menu.addEventListener("click", (e) => {
+  const bt = e.target.closest("button"); if (!bt || bt.disabled || !selDiv) return;
+  const b = selDiv._b, rg = selDiv._rg, a = bt.dataset.a;
+  if (a === "avant") { b.d -= 1; journal(`${b.nom} avancé(e) d'un jour.`); }
+  else if (a === "apres") { b.d += 1; journal(`${b.nom} reculé(e) d'un jour.`); }
+  else if (a === "vers") { b.d = +bt.dataset.d; journal(`${b.nom} déplacé(e) à partir de ${JOURS[b.d]}.`); }
+  else if (a === "retirerjour") { if (b.n > 1) { b.d += 1; b.n -= 1; } else rg.splice(rg.indexOf(b), 1); journal(`Premier jour retiré.`); }
+  else if (a === "retirer") { rg.splice(rg.indexOf(b), 1); journal(`${b.nom} retiré(e) de la semaine.`); }
+  else if (a === "remplacer") journal("(Ouvre la liste des candidats, comme aujourd'hui.)");
+  else if (a === "voir") journal("(Ouvre la vue Par nom sur cette personne.)");
+  fermerMenu(); rendre();
+});
+document.addEventListener("mousedown", (e) => { if (!e.target.closest("#menu") && !e.target.closest(".barre")) fermerMenu(); });
+
+// ---- Poignées : allonger / raccourcir ----
+let drag = null;
+corps.addEventListener("mousedown", (e) => {
+  const pg = e.target.closest(".poignee");
+  const div = e.target.closest(".barre");
+  if (!div) return;
+  if (!pg) {
+    const x = e.clientX, y = e.clientY; div._clic = () => ouvrirMenu(div, x, y);
+    const cols = [...document.querySelectorAll("thead tr:nth-child(2) th")].slice(1).map(t => t.getBoundingClientRect());
+    glisse = { div, x0: x, cols, b: div._b, rg: div._rg, top: div.parentElement.getBoundingClientRect().top + window.scrollY, k0: colDe(x, cols), actif: false };
+    return;
+  }
+  e.preventDefault(); fermerMenu();
+  const tds = [...document.querySelectorAll("thead tr:nth-child(2) th")].slice(1);
+  const cols = tds.map(t => t.getBoundingClientRect());
+  const tdR = div.parentElement.getBoundingClientRect();
+  const f = document.createElement("div"); f.className = "fantome"; document.body.appendChild(f);
+  drag = { div, cote: pg.classList.contains("g") ? "g" : "d", cols, top: tdR.top + window.scrollY, f, b: div._b, rg: div._rg, d0: div._b.d, n0: div._b.n };
+  bouger(e);
+});
+corps.addEventListener("mouseup", (e) => { const div = e.target.closest(".barre"); if (div && div._clic && !drag) { div._clic(); div._clic = null; } });
+let glisse = null;
+document.addEventListener("mousemove", (e) => {
+  if (!glisse) return;
+  if (!glisse.actif && Math.abs(e.clientX - glisse.x0) < 6) return;
+  if (!glisse.actif) { glisse.actif = true; glisse.div._clic = null; fermerMenu(); glisse.div.classList.add("enDeplacement"); glisse.f = document.createElement("div"); glisse.f.className = "fantome"; document.body.appendChild(glisse.f); }
+  const b = glisse.b; let nd = b.d + colDe(e.clientX, glisse.cols) - glisse.k0; nd = Math.max(0, Math.min(5 - b.n, nd));
+  glisse.nd = nd; glisse.ok = libreP(glisse.rg, b, nd, b.n);
+  const a = glisse.cols[nd], z = glisse.cols[nd + b.n - 1];
+  glisse.f.classList.toggle("refus", !glisse.ok);
+  Object.assign(glisse.f.style, { position: "absolute", left: (a.left + 2 + window.scrollX) + "px", width: (z.right - a.left - 4) + "px", top: (glisse.top + 2) + "px" });
+});
+document.addEventListener("mouseup", () => {
+  if (!glisse) return; const g = glisse; glisse = null;
+  if (!g.actif) return;
+  g.f.remove(); g.div.classList.remove("enDeplacement");
+  if (g.nd === g.b.d) return;
+  if (!g.ok) { alerte(`Impossible : ${g.b.nom} est déjà pris(e) sur un de ces jours, ou une autre barre les occupe.`); return; }
+  g.b.d = g.nd; journal(`${g.b.nom} déplacé(e) : ${JOURS[g.nd]} → ${JOURS[g.nd + g.b.n - 1]}.`); rendre();
+});
+function colDe(x, cols) { let k = 0; cols.forEach((c, i) => { if (x >= c.left) k = i; }); return k; }
+function bouger(e) {
+  if (!drag) return;
+  const k = colDe(e.clientX, drag.cols);
+  let d = drag.d0, fin = drag.d0 + drag.n0 - 1;
+  if (drag.cote === "d") fin = Math.max(d, k); else d = Math.min(fin, k);
+  // pas de chevauchement avec une autre barre de la rangée
+  drag.bloque = null;
+  while (!libreP(drag.rg, drag.b, d, fin - d + 1)) {
+    const j = drag.cote === "d" ? fin : d; const oc = occupe(drag.b.nom, j); if (oc) drag.bloque = `${drag.b.nom} est ${oc} ${JOURS[j].toLowerCase()} : la barre s'arrête avant. Pour couvrir les jours suivants, posez une nouvelle affectation après.`;
+    if (drag.cote === "d") fin--; else d++;
+  }
+  drag.nd = d; drag.nn = fin - d + 1;
+  const a = drag.cols[d], z = drag.cols[fin];
+  Object.assign(drag.f.style, { position: "absolute", left: (a.left + 2 + window.scrollX) + "px", width: (z.right - a.left - 4) + "px", top: (drag.top + 2) + "px" });
+  drag.f.textContent = "";
+}
+document.addEventListener("mousemove", bouger);
+document.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const { b, nd, nn, d0, n0, f, bloque } = drag; f.remove(); drag = null;
+  if (bloque) alerte(bloque);
+  if (nd === undefined || (nd === d0 && nn === n0)) return;
+  b.d = nd; b.n = nn;
+  journal(`${b.nom} : ${nn} jour${nn>1?"s":""}, ${JOURS[nd]} → ${JOURS[nd + nn - 1]}.`);
+  rendre();
+});
+</script>
+</body>
+</html>

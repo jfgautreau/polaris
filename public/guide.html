@@ -1489,14 +1489,15 @@
         <h3>La vue « Par poste »</h3>
         <figure class="shot">
           <a href="guide/planning-poste.jpg" target="_blank" rel="noopener" title="Ouvrir la capture en taille réelle"><img src="guide/planning-poste.jpg" alt="Planning, vue Par poste" loading="lazy"></a>
-          <figcaption>La vue « Par poste » : les zones d'attente repliées (« N à répartir »), puis chaque ligne avec son besoin, et une rangée par place. Les habilitations exigées sont rappelées sous le nom du poste, les titulaires (« tit. ») en dessous.</figcaption>
+          <figcaption>La vue « Par poste » : les zones d'attente repliées (« N à répartir »), puis chaque ligne avec son besoin, et une rangée par place. Les titulaires (« tit. ») sont sous le nom du poste ; la capture montre encore les habilitations, désormais dans une bulle au survol.</figcaption>
         </figure>
         <p>
           La bascule <strong>Par nom / Par poste</strong> retourne la grille : une ligne par <strong>place</strong> de poste (un poste à
           effectif 3 occupe trois lignes), sur un seul quart. C'est la vue pour répondre à « qui était au
           chargement de la Thermo 1 mardi ? ». Une personne qui tient la même place plusieurs jours forme une
-          seule barre ; le titulaire est en gras, l'intérim en jaune ; les habilitations exigées sont rappelées à côté
-          du poste.
+          seule barre ; le titulaire est en gras, l'intérim en jaune. L'effectif est écrit en petit au bout du nom du poste
+          (« Vento (effectif 1) ») ; les habilitations exigées s'affichent dans une bulle quand on passe la souris sur
+          le nom du poste.
         </p>
         <ol>
           <li>Une place vide requise est marquée <strong>« à pourvoir »</strong> en rouge (« tit. abs. » si le titulaire est
@@ -1504,10 +1505,15 @@
             disponibles et compétentes, puis celles à qui il manque le niveau ou une habilitation, puis celles déjà
             placées ailleurs sur ce quart (déplacement après confirmation). Une personne absente, en temps partiel ou
             hors effectif n'est jamais proposée : une absence ne s'écrase pas depuis cette vue.</li>
-          <li>La flèche <strong>»</strong> au bout d'une barre prolonge la personne jusqu'à la fin de la semaine ; les jours
-            impossibles sont sautés et listés.</li>
-          <li><strong>Clic sur un nom</strong> : le remplacer, le retirer ce jour ou jusqu'à la fin de la semaine, ou surligner
-            toutes ses places.</li>
+          <li><strong>Allonger ou raccourcir une barre</strong> : au survol, une poignée apparaît à chaque bout. Tirez-la
+            vers la droite ou la gauche, d'un ou plusieurs jours (dans la semaine) ; un cadre pointillé montre le résultat.
+            Si la personne est prise un de ces jours (absence, temps partiel, autre poste…), la barre <strong>s'arrête
+            avant</strong> et un message le dit : posez une nouvelle affectation après ce jour.</li>
+          <li><strong>Déplacer une barre</strong> : attrapez-la par le milieu et déposez-la sur d'autres jours de la semaine
+            (cadre rouge = impossible). Si un jour est refusé à l'enregistrement, le déplacement est annulé.</li>
+          <li><strong>Clic sur un nom</strong> : <strong>◀ un jour avant</strong>, <strong>un jour après ▶</strong>,
+            <strong>déplacer vers</strong> un jour de la semaine (jours impossibles grisés), le remplacer, le retirer ce jour
+            ou retirer toute la barre.</li>
           <li><strong>« + ajouter »</strong>, au survol d'un poste, place quelqu'un en surnombre.</li>
         </ol>
         <p>
