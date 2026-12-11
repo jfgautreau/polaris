@@ -498,7 +498,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 - **Absences** (module `absences`, `src/app/absences-specifiques/`) : périodes reconstruites
   depuis les jours ; édition inline ; filtres synchronisés à l'URL — nom, période, **Service**
   et **Équipe** en boutons avec compteurs, **Contrat** (`?contrat=<code>`, reflet `personne.type_contrat`, 2026-12-10), **Motif** en pastilles (plusieurs, `motif=a,b`) ;
-  **imprimante** (2026-12-11 : liste filtrée, filtres en tête, colonne d'actions masquée) ;
+  **imprimante** (2026-12-11 : liste filtrée, A4 portrait par page nommée `absA4P` posée sur <body>, `print-flow` contre la page blanche, filtres en tête, colonne d'actions masquée, Commentaire bornée) ;
   chaque compteur tient compte des autres filtres. **Historique** (2026-10-16) : par défaut les
   périodes terminées depuis < 12 mois ou à venir (`?historique=tout` pour tout) ; une absence en
   cours à la limite est reconstituée en entier (passé relu pour ces seules personnes).

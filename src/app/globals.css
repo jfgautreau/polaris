@@ -1532,3 +1532,17 @@ select.flat {
   .pers-impr .pers-table button.btn-ghost { display: none !important; }
   .pers-impr td[data-pp-col="pc-tp"] .muted { display: none; }
 }
+
+/* Absences, imprimante (2026-12-11) : A4 portrait, colonne Commentaire bornée. */
+@media print {
+  @page absA4P {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+  body.print-abs,
+  body.print-abs .abs-impr {
+    page: absA4P;
+  }
+  .abs-impr table { font-size: 9px; }
+  .abs-impr .abs-cmt { width: 32%; max-width: 62mm; white-space: normal; overflow-wrap: anywhere; }
+}

@@ -474,9 +474,19 @@ export default function AbsencesEditor({
     fDu || fAu ? `Période ${fDu ? fmtDate(fDu) : "…"} → ${fAu ? fmtDate(fAu) : "…"}` : "",
   ].filter(Boolean).join(" · ");
   const editionImpr = new Date().toLocaleDateString("fr-FR");
+  // A4 PORTRAIT : page nommée posée sur <body> le temps de l'impression (comme le
+  // Placement), `afterprint` la retire.
+  const imprimer = () => {
+    document.body.classList.add("print-abs");
+    const fin = () => { document.body.classList.remove("print-abs"); window.removeEventListener("afterprint", fin); };
+    window.addEventListener("afterprint", fin);
+    window.print();
+  };
 
   return (
-    <div>
+    // `print-flow` : le tableau se scinde d'une page à l'autre (sinon le
+    // `break-inside: avoid` des .card le rejetait en page 2 → page blanche en tête).
+    <div className="print-flow abs-impr">
       <div className="printonly" style={{ fontSize: 12, marginBottom: 8 }}>
         <strong>Absences</strong> — {filtresImprimes} — {filtered.length} absence{filtered.length > 1 ? "s" : ""}
         <span style={{ float: "right", fontSize: 10, color: "#475569" }}>Édité le {editionImpr}</span>
@@ -621,10 +631,17 @@ export default function AbsencesEditor({
       )}
 
       <div className="noprint" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}>
+        {canEdit && !edit && (
+          <button type="button" className="btn-sm" onClick={commencerNouveau} style={{ width: "auto", margin: 0 }}>
+            + Déclarer une absence
+          </button>
+        )}
+        {/* Imprimante à droite de la ligne (2026-12-11). */}
+        <span style={{ marginLeft: "auto" }} />
         <button
           type="button"
-          onClick={() => window.print()}
-          title="Imprimer le tableau tel qu'il est filtré"
+          onClick={imprimer}
+          title="Imprimer le tableau tel qu'il est filtré (A4 portrait)"
           aria-label="Imprimer le tableau"
           style={{
             width: 30, height: 30, boxSizing: "border-box", flex: "none",
@@ -635,11 +652,6 @@ export default function AbsencesEditor({
         >
           <PrintIcon size={18} />
         </button>
-        {canEdit && !edit && (
-          <button type="button" className="btn-sm" onClick={commencerNouveau} style={{ width: "auto", margin: 0 }}>
-            + Déclarer une absence
-          </button>
-        )}
       </div>
 
       {/* --- Table --- */}
@@ -651,7 +663,7 @@ export default function AbsencesEditor({
               <th style={{ textAlign: "left", padding: "6px" }}>Motif</th>
               <th style={{ textAlign: "left", padding: "6px" }}>Période</th>
               <th style={{ textAlign: "right", padding: "6px", width: 60 }}>Jours</th>
-              <th style={{ textAlign: "left", padding: "6px" }}>Commentaire</th>
+              <th className="abs-cmt" style={{ textAlign: "left", padding: "6px" }}>Commentaire</th>
               <th className="noprint" style={{ padding: "6px", width: 110 }}></th>
             </tr>
           </thead>
@@ -668,7 +680,7 @@ export default function AbsencesEditor({
                     {a.debut === a.fin ? fmtDate(a.debut) : `${fmtDate(a.debut)} → ${fmtDate(a.fin)}`}
                   </td>
                   <td style={{ ...cellStyle, textAlign: "right" }}>{a.jours}</td>
-                  <td style={cellStyle} className={a.commentaire ? undefined : "muted"} title={a.commentaire || undefined}>
+                  <td style={cellStyle} className={a.commentaire ? "abs-cmt" : "abs-cmt muted"} title={a.commentaire || undefined}>
                     {a.commentaire || (a.declaree ? "—" : "")}
                   </td>
                   <td className="noprint" style={{ ...cellStyle, textAlign: "right", whiteSpace: "nowrap" }}>
