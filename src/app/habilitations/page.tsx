@@ -1,4 +1,5 @@
 import { getServerClient } from "@/lib/supabase-server";
+import { correspond } from "@/lib/planning-filtres";
 import { nomsDeComptes } from "@/lib/noms-comptes";
 
 type SuppRow = {
@@ -129,8 +130,8 @@ export default async function HabilitationsPage({
   const displayedIds = personnes
     .filter(
       (p) =>
-        (!sp.equipe || p.equipe_id === sp.equipe) &&
-        (!sp.atelier || p.atelier_id === sp.atelier) &&
+        correspond(sp.equipe, p.equipe_id) &&
+        correspond(sp.atelier, p.atelier_id) &&
         (!filtreConducteurs || conducteurIds.has(p.id)),
     )
     .map((p) => p.id);

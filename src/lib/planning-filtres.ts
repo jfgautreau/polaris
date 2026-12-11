@@ -37,3 +37,13 @@ export function basculerSelection(liste: readonly string[], id: string, ctrl: bo
 export function premiereValeur(v: string | null | undefined): string {
   return lireListe(v)[0] ?? "";
 }
+
+/**
+ * Filtre multi-valeurs appliqué à une valeur (2026-12-11, Ctrl+clic sur tous les
+ * écrans) : `filtre` = valeur d'URL (« a,b », "" = tout passe).
+ */
+export function correspond(filtre: string | null | undefined, id: string | null | undefined): boolean {
+  const liste = lireListe(filtre);
+  if (!liste.length) return true;
+  return !!id && liste.includes(id);
+}

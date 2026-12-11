@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { basculerSelection, ecrireListe, lireListe } from "@/lib/planning-filtres";
 
 type Opt = { id: string; label: string };
 
@@ -42,20 +43,26 @@ export default function AtelierEquipeFiltres({
     start(() => router.push(qs ? `${base}?${qs}` : base));
   }
 
+  // Ctrl+clic (2026-12-11) : ajoute / retire la valeur ; « a,b » dans l'URL.
+  const ats = lireListe(atelier);
+  const eqs = lireListe(equipe);
+  const ctrl = (e: React.MouseEvent) => e.ctrlKey || e.metaKey;
+
   return (
     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center", opacity: pending ? 0.5 : 1, transition: "opacity .1s" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <span className="muted">Service :</span>
         <div className="segments">
-          <button type="button" className={atelier === "" ? "seg active" : "seg"} onClick={() => go({ atelier: "" })}>
+          <button type="button" className={ats.length === 0 ? "seg active" : "seg"} onClick={() => go({ atelier: "" })}>
             Tous
           </button>
           {ateliers.map((a) => (
             <button
               key={a.id}
               type="button"
-              className={atelier === a.id ? "seg active" : "seg"}
-              onClick={() => go({ atelier: a.id })}
+              className={ats.includes(a.id) ? "seg active" : "seg"}
+              onClick={(ev) => go({ atelier: ecrireListe(basculerSelection(ats, a.id, ctrl(ev))) })}
+              title="Ctrl+clic : sélection multiple"
             >
               {a.label}
             </button>
@@ -66,15 +73,16 @@ export default function AtelierEquipeFiltres({
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <span className="muted">Équipe :</span>
         <div className="segments">
-          <button type="button" className={equipe === "" ? "seg active" : "seg"} onClick={() => go({ equipe: "" })}>
+          <button type="button" className={eqs.length === 0 ? "seg active" : "seg"} onClick={() => go({ equipe: "" })}>
             Toutes
           </button>
           {equipes.map((e2) => (
             <button
               key={e2.id}
               type="button"
-              className={equipe === e2.id ? "seg active" : "seg"}
-              onClick={() => go({ equipe: e2.id })}
+              className={eqs.includes(e2.id) ? "seg active" : "seg"}
+              onClick={(ev) => go({ equipe: ecrireListe(basculerSelection(eqs, e2.id, ctrl(ev))) })}
+              title="Ctrl+clic : sélection multiple"
             >
               {e2.label}
             </button>

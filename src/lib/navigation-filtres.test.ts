@@ -64,9 +64,12 @@ describe("lienMenu", () => {
   it("même écran : lien nu", () => {
     expect(lienMenu({ pathname: "/planning", href: "/planning", params: qs("semaine=2026-12-07") })).toBe("/planning");
   });
-  it("multi-sélection : première valeur seulement", () => {
+  it("multi-sélection : la liste entière vers un écran multi, la première valeur vers le Placement", () => {
     expect(lienMenu({ pathname: "/planning", href: "/personnel", params: qs("atelier=a,b&equipe=e1,e2") })).toBe(
-      "/personnel?equipe=e1&service=a",
+      "/personnel?equipe=e1%2Ce2&service=a%2Cb",
+    );
+    expect(lienMenu({ pathname: "/matrice", href: "/placement", params: qs("atelier=a,b&equipe=e1,e2") })).toBe(
+      "/placement?equipe=e1&atelier=a",
     );
   });
   it("Absences et Visites reçoivent l'équipe (dialecte simple)", () => {

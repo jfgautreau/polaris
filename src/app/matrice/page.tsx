@@ -1,4 +1,5 @@
 import { getServerClient } from "@/lib/supabase-server";
+import { correspond, lireListe } from "@/lib/planning-filtres";
 import AppHeader from "@/components/AppHeader";
 import { requireModule, canWrite } from "@/lib/permissions";
 import { getAteliersC, getEquipesC, getNiveauxC, getNbNiveauxC, getSeuilCompetentC, getCouleursNiveauxC, getTypesAgenceC } from "@/lib/refdata";
@@ -48,7 +49,9 @@ export default async function MatricePage({
     .select("id, nom, atelier_id, ordre_affichage, poste(id, nom, actif, objectif_polyvalence, objectif_cible, ordre_affichage, niveau_min_requis, zone_attente)")
     .eq("actif", true)
     .order("nom");
-  if (sp.atelier) ligneQ = ligneQ.eq("atelier_id", sp.atelier);
+  // Ctrl+clic (2026-12-11) : plusieurs services possibles (« a,b »).
+  const atelierListe = lireListe(sp.atelier);
+  if (atelierListe.length) ligneQ = ligneQ.in("atelier_id", atelierListe);
 
   // Personnes : on charge TOUT l'effectif actif (les filtres équipe/atelier ne
   // sont PAS appliqués en base). Les filtres décident seulement du sous-ensemble
@@ -151,12 +154,12 @@ export default async function MatricePage({
   const [m, avecRows, condRows, typesAgence] = await Promise.all([
     posteIds.length && personnes.length
       ? fetchAll<MatriceRow>(() => {
-          const q = sp.atelier
+          const q = atelierListe.length
             ? supabase
                 .from("matrice")
                 .select("personne_id, poste_id, niveau_actuel, niveau_cible, poste!inner(ligne!inner(atelier_id))")
                 .eq("site_id", profile.siteId)
-                .eq("poste.ligne.atelier_id", sp.atelier)
+                .in("poste.ligne.atelier_id", atelierListe)
             : supabase
                 .from("matrice")
                 .select("personne_id, poste_id, niveau_actuel, niveau_cible")
@@ -205,8 +208,8 @@ export default async function MatricePage({
   const displayedIds = personnes
     .filter(
       (p) =>
-        (!sp.equipe || p.equipe_id === sp.equipe) &&
-        (!sp.atelier || p.atelier_id === sp.atelier) &&
+        correspond(sp.equipe, p.equipe_id) &&
+        correspond(sp.atelier, p.atelier_id) &&
         (!filtreConducteurs || conducteurIds.has(p.id)),
     )
     .map((p) => p.id);

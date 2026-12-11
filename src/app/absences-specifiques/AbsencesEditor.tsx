@@ -1,5 +1,6 @@
 "use client";
 
+import { basculerSelection, correspond, ecrireListe, lireListe } from "@/lib/planning-filtres";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { texteSur } from "@/lib/couleur-texte";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import ModaleDeplacable from "@/components/ModaleDeplacable";
 import DateRangePicker from "@/components/DateRangePicker";
 import { libellePeriode } from "@/lib/absences-periodes";
-import { SaveIcon, TrashIcon, EditIcon } from "@/components/icons";
+import { SaveIcon, TrashIcon, EditIcon, PrintIcon } from "@/components/icons";
 
 type Personne = { id: string; nom: string; prenom: string; atelier_id: string | null };
 type Atelier = { id: string; nom: string };
@@ -138,6 +139,15 @@ export default function AbsencesEditor({
   const setFMotifs = (v: string[]) => { _setFMotifs(v); syncUrl({ motif: v.join(",") }); };
   const setFEquipe = (v: string) => { _setFEquipe(v); syncUrl({ equipe: v }); };
   const setFContrat = (v: string) => { _setFContrat(v); syncUrl({ contrat: v }); };
+  // Service / Équipe / Contrat (2026-12-11) : clic = cette valeur seule (un 2e clic
+  // la retire), Ctrl+clic = ajout / retrait ; « a,b » dans l'URL.
+  const choix = (actuel: string, v: string, e: React.MouseEvent) => {
+    const l = lireListe(actuel);
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (!ctrl && l.length === 1 && l[0] === v) return "";
+    return ecrireListe(basculerSelection(l, v, ctrl));
+  };
+  const estChoisi = (actuel: string, v: string) => lireListe(actuel).includes(v);
   const basculerMotif = (id: string) => setFMotifs(fMotifs.includes(id) ? fMotifs.filter((x) => x !== id) : [...fMotifs, id]);
   // Lien de retour Planning : lit l'URL LIVE (pas nomInit qui reste figé à
   // l'initialisation) → l'utilisateur revient avec les filtres qu'il vient
@@ -314,10 +324,10 @@ export default function AbsencesEditor({
       return true;
     });
   }, [initial, fNom, fDu, fAu]);
-  const okService = (a: PeriodeVue) => !fAtelier || a.atelier_id === fAtelier;
-  const okEquipe = (a: PeriodeVue) => !fEquipe || a.equipe_id === fEquipe;
+  const okService = (a: PeriodeVue) => correspond(fAtelier, a.atelier_id);
+  const okEquipe = (a: PeriodeVue) => correspond(fEquipe, a.equipe_id);
   const okMotif = (a: PeriodeVue) => !fMotifs.length || fMotifs.includes(a.motif_absence_id);
-  const okContrat = (a: PeriodeVue) => !fContrat || a.type_contrat === fContrat;
+  const okContrat = (a: PeriodeVue) => correspond(fContrat, a.type_contrat);
   const compter = (lignes: PeriodeVue[], cle: (a: PeriodeVue) => string) => {
     const c = new Map<string, number>();
     for (const a of lignes) c.set(cle(a), (c.get(cle(a)) ?? 0) + 1);
@@ -451,10 +461,28 @@ export default function AbsencesEditor({
     );
   }
 
+  // Impression (2026-12-11) : le tableau tel qu'il est filtré, avec les filtres
+  // en tête ; filtres, boutons et colonne d'actions masqués sur papier.
+  const noms = <T,>(valeur: string, liste: T[], cle: (x: T) => string, lib: (x: T) => string) =>
+    lireListe(valeur).map((v) => { const x = liste.find((y) => cle(y) === v); return x ? lib(x) : v; }).join(", ");
+  const filtresImprimes = [
+    fNom ? `Nom « ${fNom} »` : "",
+    fAtelier ? `Service ${noms(fAtelier, ateliers, (a) => a.id, (a) => a.nom)}` : "Tous services",
+    fEquipe ? `Équipe ${noms(fEquipe, equipes, (e) => e.id, (e) => e.nom)}` : "",
+    fContrat ? `Contrat ${noms(fContrat, contrats, (c) => c.code, (c) => c.libelle)}` : "",
+    fMotifs.length ? `Motif ${noms(ecrireListe(fMotifs), motifs, (m) => m.id, (m) => m.libelle)}` : "",
+    fDu || fAu ? `Période ${fDu ? fmtDate(fDu) : "…"} → ${fAu ? fmtDate(fAu) : "…"}` : "",
+  ].filter(Boolean).join(" · ");
+  const editionImpr = new Date().toLocaleDateString("fr-FR");
+
   return (
     <div>
+      <div className="printonly" style={{ fontSize: 12, marginBottom: 8 }}>
+        <strong>Absences</strong> — {filtresImprimes} — {filtered.length} absence{filtered.length > 1 ? "s" : ""}
+        <span style={{ float: "right", fontSize: 10, color: "#475569" }}>Édité le {editionImpr}</span>
+      </div>
       {/* --- Filtres --- */}
-      <div className="card" style={{ marginBottom: 12 }}>
+      <div className="card noprint" style={{ marginBottom: 12 }}>
         <div className="toolbar" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 12 }}>
           <div className="field" style={{ flex: "1 1 220px" }}>
             <span>Nom</span>
@@ -500,7 +528,7 @@ export default function AbsencesEditor({
               Tous
             </button>
             {ateliers.map((a) => (
-              <button key={a.id} type="button" className={fAtelier === a.id ? "seg active" : "seg"} onClick={() => setFAtelier(fAtelier === a.id ? "" : a.id)}>
+              <button key={a.id} type="button" className={estChoisi(fAtelier, a.id) ? "seg active" : "seg"} onClick={(e) => setFAtelier(choix(fAtelier, a.id, e))} title="Ctrl+clic : sélection multiple">
                 {a.nom} <span style={{ opacity: 0.7 }}>({parService.get(a.id) ?? 0})</span>
               </button>
             ))}
@@ -516,7 +544,7 @@ export default function AbsencesEditor({
                 Toutes
               </button>
               {equipes.map((e) => (
-                <button key={e.id} type="button" className={fEquipe === e.id ? "seg active" : "seg"} onClick={() => setFEquipe(fEquipe === e.id ? "" : e.id)}>
+                <button key={e.id} type="button" className={estChoisi(fEquipe, e.id) ? "seg active" : "seg"} onClick={(ev) => setFEquipe(choix(fEquipe, e.id, ev))} title="Ctrl+clic : sélection multiple">
                   {e.nom} <span style={{ opacity: 0.7 }}>({parEquipe.get(e.id) ?? 0})</span>
                 </button>
               ))}
@@ -533,7 +561,7 @@ export default function AbsencesEditor({
                 Tous
               </button>
               {contrats.map((c) => (
-                <button key={c.code} type="button" className={fContrat === c.code ? "seg active" : "seg"} onClick={() => setFContrat(fContrat === c.code ? "" : c.code)}>
+                <button key={c.code} type="button" className={estChoisi(fContrat, c.code) ? "seg active" : "seg"} onClick={(e) => setFContrat(choix(fContrat, c.code, e))} title="Ctrl+clic : sélection multiple">
                   {c.libelle} <span style={{ opacity: 0.7 }}>({parContrat.get(c.code) ?? 0})</span>
                 </button>
               ))}
@@ -586,19 +614,33 @@ export default function AbsencesEditor({
       </div>
 
       {erreur && (
-        <div role="alert" style={{ margin: "0 0 10px", padding: "8px 12px", borderRadius: 8, background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontSize: 13, fontWeight: 600 }}>
+        <div role="alert" className="noprint" style={{ margin: "0 0 10px", padding: "8px 12px", borderRadius: 8, background: "#fef2f2", color: "#991b1b", border: "1px solid #fecaca", fontSize: 13, fontWeight: 600 }}>
           {erreur}
           <button type="button" onClick={() => setErreur(null)} style={{ float: "right", background: "transparent", border: "none", color: "#991b1b", cursor: "pointer", width: "auto", margin: 0, padding: 0, fontSize: 14 }}>✕</button>
         </div>
       )}
 
-      {canEdit && !edit && (
-        <div style={{ marginBottom: 8 }}>
-          <button type="button" className="btn-sm" onClick={commencerNouveau} style={{ width: "auto" }}>
+      <div className="noprint" style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          title="Imprimer le tableau tel qu'il est filtré"
+          aria-label="Imprimer le tableau"
+          style={{
+            width: 30, height: 30, boxSizing: "border-box", flex: "none",
+            display: "inline-flex", alignItems: "center", justifyContent: "center",
+            margin: 0, padding: 0, lineHeight: 1,
+            border: "1px solid var(--border)", borderRadius: 8, background: "#fff", color: "#1d4ed8", cursor: "pointer",
+          }}
+        >
+          <PrintIcon size={18} />
+        </button>
+        {canEdit && !edit && (
+          <button type="button" className="btn-sm" onClick={commencerNouveau} style={{ width: "auto", margin: 0 }}>
             + Déclarer une absence
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* --- Table --- */}
       <div className="card">
@@ -610,7 +652,7 @@ export default function AbsencesEditor({
               <th style={{ textAlign: "left", padding: "6px" }}>Période</th>
               <th style={{ textAlign: "right", padding: "6px", width: 60 }}>Jours</th>
               <th style={{ textAlign: "left", padding: "6px" }}>Commentaire</th>
-              <th style={{ padding: "6px", width: 110 }}></th>
+              <th className="noprint" style={{ padding: "6px", width: 110 }}></th>
             </tr>
           </thead>
           <tbody>
@@ -629,7 +671,7 @@ export default function AbsencesEditor({
                   <td style={cellStyle} className={a.commentaire ? undefined : "muted"} title={a.commentaire || undefined}>
                     {a.commentaire || (a.declaree ? "—" : "")}
                   </td>
-                  <td style={{ ...cellStyle, textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td className="noprint" style={{ ...cellStyle, textAlign: "right", whiteSpace: "nowrap" }}>
                     {canEdit && (
                       <>
                         <button type="button" className="iconbtn edit" onClick={() => commencerEdition(a)} title={a.absence_id ? "Modifier" : "Modifier (re-déclare la période)"}><EditIcon /></button>

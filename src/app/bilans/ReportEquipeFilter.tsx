@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { basculerSelection, ecrireListe, lireListe } from "@/lib/planning-filtres";
 
 type Equipe = { id: string; nom: string; couleur?: string | null };
 
@@ -28,20 +29,22 @@ export default function ReportEquipeFilter({
   }
 
   if (equipes.length === 0) return null;
+  const choisies = lireListe(equipe); // Ctrl+clic : sélection multiple (2026-12-11)
 
   return (
     <div className="noprint" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
       <span className="muted" style={{ fontWeight: 600 }}>Équipe :</span>
       <div className="segments">
-        <button type="button" className={equipe === "" ? "seg active" : "seg"} onClick={() => go("")}>
+        <button type="button" className={choisies.length === 0 ? "seg active" : "seg"} onClick={() => go("")}>
           Toutes
         </button>
         {equipes.map((e) => (
           <button
             key={e.id}
             type="button"
-            className={equipe === e.id ? "seg active" : "seg"}
-            onClick={() => go(e.id)}
+            className={choisies.includes(e.id) ? "seg active" : "seg"}
+            onClick={(ev) => go(ecrireListe(basculerSelection(choisies, e.id, ev.ctrlKey || ev.metaKey)))}
+            title="Ctrl+clic : sélection multiple"
             style={e.couleur ? { borderLeft: `4px solid ${e.couleur}` } : undefined}
           >
             {e.nom}

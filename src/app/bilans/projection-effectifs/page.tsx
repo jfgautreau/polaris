@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { correspond } from "@/lib/planning-filtres";
 import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
 import PageTitle from "@/components/PageTitle";
@@ -87,22 +88,23 @@ export default async function ProjectionEffectifsReport({ searchParams }: { sear
 
   // Filtre de service : restreint les postes et les listes ; les lignes
   // capacitaires et les hypothèses restent celles du site.
-  const nomAtelier = g.ateliers.find((a) => a.id === atelier)?.nom ?? "";
-  const postes = atelier ? g.postes.filter((p) => p.atelierId === atelier) : g.postes;
-  const groupes = atelier ? g.groupes.filter((x) => x.atelierId === atelier) : g.groupes;
-  const parService = atelier ? g.parService.filter((x) => x.atelierId === atelier) : g.parService;
+  // Plusieurs services possibles (Ctrl+clic, « a,b »).
+  const nomsAteliers = new Set(g.ateliers.filter((a) => correspond(atelier, a.id)).map((a) => a.nom));
+  const postes = atelier ? g.postes.filter((p) => correspond(atelier, p.atelierId)) : g.postes;
+  const groupes = atelier ? g.groupes.filter((x) => correspond(atelier, x.atelierId)) : g.groupes;
+  const parService = atelier ? g.parService.filter((x) => correspond(atelier, x.atelierId)) : g.parService;
   const total = atelier ? cumuler(postes) : g.total;
-  const formations = atelier ? g.formations.filter((f) => f.service === nomAtelier) : g.formations;
-  const departs = atelier ? g.departs.filter((d) => d.service === nomAtelier) : g.departs;
+  const formations = atelier ? g.formations.filter((f) => nomsAteliers.has(f.service)) : g.formations;
+  const departs = atelier ? g.departs.filter((d) => nomsAteliers.has(d.service)) : g.departs;
   const recrutements = postes.filter((p) => p.aRecruter > 0).sort((a, b) => b.aRecruter - a.aRecruter || a.nom.localeCompare(b.nom));
   const aTitulariser = formations.filter((f) => f.type === "titulariser");
   const aProgresser = formations.filter((f) => f.type === "progresser");
-  const subi = atelier ? g.subi.filter((s) => s.atelierId === atelier) : g.subi;
+  const subi = atelier ? g.subi.filter((s) => correspond(atelier, s.atelierId)) : g.subi;
   const semProgramme = g.hyp.semConges + g.hyp.semModulation;
   const capasSansCalcul = g.capas.filter((c) => c.sat.palier === null).map((c) => c.nom);
 
   // ---- Extraction Excel (mêmes lignes que l'écran) ----
-  const titres = (t: string) => [`Projection des effectifs ${annee} — ${t}`, `${nomAtelier || "Tous les services"} · extrait le ${fmtDate(aujourdhui)}`];
+  const titres = (t: string) => [`Projection des effectifs ${annee} — ${t}`, `${[...nomsAteliers].join(", ") || "Tous les services"} · extrait le ${fmtDate(aujourdhui)}`];
   const ligneCumul = (a: string, b: string, c: Cumul): CelluleXlsx[] => [a, b, c.besoinTheorique, Math.round(c.besoinReel * 10) / 10, c.departs, Math.round(c.besoinTotal * 10) / 10, c.disponibilite, c.enFormation, c.couverture === null ? null : Math.round(c.couverture * 100), c.deficit, c.aFormer, c.aRecruter];
   const colsBilan = ["Besoin théorique (postes)", "Besoin réel (ETP)", "Départs", "Besoin total", "Disponibilité", "Dont en cours de formation", "Couverture (%)", "Postes en déficit", "À former", "À recruter"].map((titre) => ({ titre, largeur: 14 }));
   const feuilles: FeuilleXlsx[] = [

@@ -302,10 +302,14 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 - **Info-bulles et popovers** dans une zone `overflow: auto` : `position: fixed`, coordonnées
   depuis `getBoundingClientRect`, fermeture au scroll extérieur seulement
   (`<InfoBulle>`, `openPop` / `popStyle` d'`AbsencesModal`).
+- **Ctrl+clic = multi-sélection** (2026-12-11) sur tous les filtres Service / Équipe (+ Statut, Contrat au Personnel ;
+  Contrat aux Absences) : liste « a,b » dans l'URL, `lireListe` / `basculerSelection` / `correspond`
+  (`src/lib/planning-filtres.ts`) ; composants `AtelierEquipeFiltres`, `ReportAtelierFilter`, `ReportEquipeFilter`.
+  Restent à UNE valeur : Placement, tout filtre Quart, rapport Couverture, menus déroulants du bilan Matrice.
 - **Filtres** : `.filterrow` + segments, navigation en `useTransition`, portés par l'URL
   (recherche débouncée). **Report entre écrans** par le menu (`src/components/MainNav.tsx`,
   table `ECRANS` et logique pure testée dans `src/lib/navigation-filtres.ts`, 2026-12-10) : recherche, équipe (deux dialectes
-  traduits), service (`service` au Personnel, `atelier` ailleurs ; multi-sélection → première valeur), quart, et **jour**
+  traduits), service (`service` au Personnel, `atelier` ailleurs ; multi-sélection reportée entière vers un écran `multi`, première valeur vers le Placement), quart, et **jour**
   (Planning `semaine` = lundi, Placement `date` = aujourd'hui si dans la semaine sinon lundi, Ordonnancement `debut`).
   Absences, Visites, Ordonnancement et Bilans (équipe → rapports `equipe: true` de `bilans-rapports.ts`) y figurent ;
   le quart du cookie ne va au Cockpit que si l'écran source porte un quart ; retour au Cockpit avec les filtres du rapport.
@@ -416,7 +420,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   `BANDE_H` décale tous les en-têtes figés) ; `»` écrit chaque jour sur son quart et
   saute un poste hors cycle. Jours de semaine toujours affichés (jour fermé = message fusionné). Bilan (Besoin / Présent / Delta retirés le 2026-12-10) : catégories,
   ligne **poste au choix** (menu, `localStorage planning.bilanPoste`, présents / effectif du poste sur le quart), Alertes. Bascule
-  Conducteurs (`?cond=1`) et **Managers** (`?mgr=1`, 2026-12-10 : poste fixe `manager` ou placé sur un poste `manager` dans les 3 semaines ; union avec Conducteurs). **Multi-sélection** Service / Équipe par Ctrl+clic (`atelier=a,b`, `equipe=a,b`, `src/lib/planning-filtres.ts`, ≤ 20) : le serveur suit l'union ; quart déduit, « Suivre l'équipe » et `»` du jour exigent UNE équipe ; le menu ne reporte que la première valeur. **Intérim F/H** au Planning seul (`planning-interim.ts`) : femme = gris, homme ou sexe vide = jaune ; ailleurs tout reste jaune. Pendule 🕐 (horaire + commentaire, `horaire_exception` ; son `»`
+  Conducteurs (`?cond=1`) et **Managers** (`?mgr=1`, 2026-12-10 : poste fixe `manager` ou placé sur un poste `manager` dans les 3 semaines ; union avec Conducteurs). **Multi-sélection** Service / Équipe par Ctrl+clic (`atelier=a,b`, `equipe=a,b`, `src/lib/planning-filtres.ts`, ≤ 20) : le serveur suit l'union ; quart déduit, « Suivre l'équipe » et `»` du jour exigent UNE équipe. **Intérim F/H** au Planning seul (`planning-interim.ts`) : femme = gris, homme ou sexe vide = jaune ; ailleurs tout reste jaune. Pendule 🕐 (horaire + commentaire, `horaire_exception` ; son `»`
   recopie l'horaire sur les mêmes jours cibles que `»`, jours postés → postés, Formation →
   Formation, remplace après confirmation, op `save-many`),
   recopie `»` (règles `src/lib/planning-recopie.ts` : postes, NT et — par le `»` d'UNE personne seulement, 2026-11-27 — absences ; écrasent les affectations (poste, NT) mais jamais une AUTRE absence ni un TP ; le `»` d'un jour reste postes + NT ;
@@ -494,6 +498,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 - **Absences** (module `absences`, `src/app/absences-specifiques/`) : périodes reconstruites
   depuis les jours ; édition inline ; filtres synchronisés à l'URL — nom, période, **Service**
   et **Équipe** en boutons avec compteurs, **Contrat** (`?contrat=<code>`, reflet `personne.type_contrat`, 2026-12-10), **Motif** en pastilles (plusieurs, `motif=a,b`) ;
+  **imprimante** (2026-12-11 : liste filtrée, filtres en tête, colonne d'actions masquée) ;
   chaque compteur tient compte des autres filtres. **Historique** (2026-10-16) : par défaut les
   périodes terminées depuis < 12 mois ou à venir (`?historique=tout` pour tout) ; une absence en
   cours à la limite est reconstituée en entier (passé relu pour ces seules personnes).

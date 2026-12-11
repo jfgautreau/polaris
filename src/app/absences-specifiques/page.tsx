@@ -142,12 +142,12 @@ export default async function AbsencesSpecifiquesPage({
     <>
       <AppHeader role={profile.role} active="/absences-specifiques" />
       <div className="container" style={{ maxWidth: 1500 }}>
-        <div className="toolbar" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <div className="toolbar noprint" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <h1 style={{ margin: 0 }}>Absences spécifiques</h1>
           {/* Retour Planning rendu par l'éditeur (client) pour lire les filtres
               LIVE, pas ceux d'arrivée — cf. AbsencesEditor.tsx. */}
         </div>
-        <p className="muted" style={{ marginBottom: 16 }}>
+        <p className="muted noprint" style={{ marginBottom: 16 }}>
           Les absences de l&apos;effectif, reconstruites à partir des jours posés au planning
           (une période déclarée <strong>ou</strong> des jours saisis un à un). Filtrez par nom,
           service, équipe, type de contrat, motif ou période. Le crayon modifie, la corbeille libère les jours.

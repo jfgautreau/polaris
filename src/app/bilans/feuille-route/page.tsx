@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { lireListe } from "@/lib/planning-filtres";
 import ReportActions from "@/app/bilans/ReportActions";
 import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
@@ -312,7 +313,7 @@ export default async function FeuilleRouteReport({
     posteCompRequise,
     competencesPersonne,
     ateliers: atD ?? [],
-    ateliersFiltre: atelier ? [atelier] : null,
+    ateliersFiltre: atelier ? lireListe(atelier) : null,
     quartFiltre: quartSel || null,
     quartParPersonne,
     semaines,

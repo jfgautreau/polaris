@@ -18,13 +18,12 @@
 //     `?date=<jour>`, Ordonnancement `?debut=<lundi>` (parseMonday recale tout
 //     jour sur son lundi). Placement reçoit aujourd'hui si aujourd'hui tombe dans
 //     la semaine regardée, sinon le lundi de cette semaine.
-// Multi-sélection du Planning (?atelier=a,b / ?equipe=a,b, 2026-12-10) : les
-// autres écrans ne lisent qu'UNE valeur ; on leur transmet la PREMIÈRE de la liste
-// (`premiereValeur`). Le report ne se fait que vers un AUTRE écran, donc le
-// Planning ne reçoit jamais lui-même une liste tronquée par ce menu.
+// Multi-sélection (?atelier=a,b / ?equipe=a,b, Planning 2026-12-10, tous les
+// écrans 2026-12-11) : un écran `multi` reçoit la liste entière ; les autres
+// (Placement : un plan = un service) reçoivent la PREMIÈRE valeur (`premiereValeur`).
 // Exception : d'un rapport Bilans (/bilans/xxx) vers le Cockpit, on rend au
 // Cockpit le service, le quart et l'équipe du rapport (`lienCockpit`).
-import { premiereValeur } from "@/lib/planning-filtres";
+import { ecrireListe, lireListe, premiereValeur } from "@/lib/planning-filtres";
 import { isoDate, mondayOf } from "@/lib/week";
 
 export type DimensionJour = "semaine" | "date" | "debut";
@@ -36,18 +35,20 @@ export type Ecran = {
   /** Le quart de session n'est repris que si l'écran source porte un quart. */
   quartSessionSiSource?: boolean;
   jour?: DimensionJour;
+  /** Comprend une liste « a,b » pour le service et l'équipe (Ctrl+clic). */
+  multi?: boolean;
 };
 
 export const ECRANS: Record<string, Ecran> = {
-  "/planning": { search: true, equipe: "planning", service: "atelier", quart: true, jour: "semaine" },
+  "/planning": { search: true, equipe: "planning", service: "atelier", quart: true, jour: "semaine", multi: true },
   "/placement": { search: true, equipe: "planning", service: "atelier", quart: true, jour: "date" },
   "/ordonnancement": { jour: "debut" },
-  "/personnel": { search: true, equipe: "simple", service: "service" },
-  "/matrice": { search: true, equipe: "simple", service: "atelier" },
-  "/habilitations": { search: true, equipe: "simple", service: "atelier" },
-  "/absences-specifiques": { search: true, equipe: "simple", service: "atelier" },
-  "/visites": { search: true, equipe: "simple", service: "atelier" },
-  "/bilans": { equipe: "simple", service: "atelier", quart: true, quartSessionSiSource: true },
+  "/personnel": { search: true, equipe: "simple", service: "service", multi: true },
+  "/matrice": { search: true, equipe: "simple", service: "atelier", multi: true },
+  "/habilitations": { search: true, equipe: "simple", service: "atelier", multi: true },
+  "/absences-specifiques": { search: true, equipe: "simple", service: "atelier", multi: true },
+  "/visites": { search: true, equipe: "simple", service: "atelier", multi: true },
+  "/bilans": { equipe: "simple", service: "atelier", quart: true, quartSessionSiSource: true, multi: true },
 };
 
 /** Les rapports (/bilans/xxx) comptent comme l'écran Bilans. */
@@ -136,13 +137,14 @@ export function lienMenu({
   if (search && dst.search) p.set("search", search);
 
   // Équipe : traduction entre les deux dialectes.
-  const equipe = src.equipe ? premiereValeur(params.get("equipe")) : "";
+  const valeur = (v: string | null) => (dst.multi ? ecrireListe(lireListe(v)) : premiereValeur(v));
+  const equipe = src.equipe ? valeur(params.get("equipe")) : "";
   if (equipe && dst.equipe) {
     if (equipe !== "all") p.set("equipe", equipe);
     else if (src.equipe === "planning" && dst.equipe === "planning") p.set("equipe", "all");
   }
 
-  const service = src.service ? premiereValeur(params.get(src.service)) : null;
+  const service = src.service ? valeur(params.get(src.service)) : null;
   if (service && dst.service) p.set(dst.service, service);
 
   if (dst.quart) {

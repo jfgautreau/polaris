@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { correspond } from "@/lib/planning-filtres";
 import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
 import PageTitle from "@/components/PageTitle";
@@ -34,7 +35,7 @@ export default async function AssezCompetencesPage({ searchParams }: { searchPar
   ]);
   const { cols, services, nbServices, nbEnTension, pireJour, nbAbsents, joursSansTension } = res;
 
-  const shown = atelier ? services.filter((s) => s.atelierId === atelier) : services;
+  const shown = atelier ? services.filter((s) => correspond(atelier, s.atelierId)) : services;
 
   const semA = cols[0]?.semaine ?? isoWeekNumber(new Date());
   const semB = cols[cols.length - 1]?.semaine ?? semA;

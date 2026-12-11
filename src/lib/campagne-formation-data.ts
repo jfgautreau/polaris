@@ -4,6 +4,7 @@
 // `contrat_periode` dépasse 1000 lignes : fetchAll. Les autres lectures sont bornées
 // à UNE formation ou à UN jour.
 
+import { correspond } from "@/lib/planning-filtres";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
 import { deriverArriveeDepart, type Periode } from "@/lib/personne-statut";
@@ -83,8 +84,8 @@ export async function chargerCampagne(
   const personnes: PersonneC[] = (pers.data ?? [])
     .filter(
       (p) =>
-        (!opts.atelier || p.atelier_id === opts.atelier) &&
-        (!opts.equipe || p.equipe_id === opts.equipe) &&
+        correspond(opts.atelier, p.atelier_id) &&
+        correspond(opts.equipe, p.equipe_id) &&
         (opts.avecInterim || !opts.typesAgence.has(p.type_contrat)),
     )
     .map((p) => ({ ...p, depart: deriverArriveeDepart(parPersonne.get(p.id) ?? []).date_depart_prevu }));

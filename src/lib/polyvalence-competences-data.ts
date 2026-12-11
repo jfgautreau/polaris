@@ -20,6 +20,7 @@
 // ⚠️ RLS : appelé avec getServerClient() (bilan en lecture) → scopé au site
 // courant automatiquement, aucun site_id à forcer.
 
+import { correspond } from "@/lib/planning-filtres";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
@@ -134,7 +135,7 @@ export async function chargerPolyvalenceCompetences(
   // habilitations, plan de formation, titulaires PTNR). L'analyse structurelle
   // des postes (relèves, verdicts) reste GLOBALE — un poste avec 3 relèves ne
   // devient pas fragile parce qu'une seule est de l'équipe filtrée.
-  const dansEquipe = (pid: string) => !equipe || persById.get(pid)?.equipe_id === equipe;
+  const dansEquipe = (pid: string) => correspond(equipe, persById.get(pid)?.equipe_id);
   const persNom = (id: string) => { const p = persById.get(id); return p ? `${p.nom} ${p.prenom ?? ""}`.trim() : "?"; };
   const atelierNom = new Map((atD ?? []).map((a) => [a.id, a.nom]));
 
@@ -169,7 +170,7 @@ export async function chargerPolyvalenceCompetences(
 
   // Postes du périmètre (filtre atelier via ligne.atelier_id). Les postes « en
   // attente » (zone_attente, ex. CDT) sont hors matrice : exclus partout ici.
-  const lignes = (lignesD ?? []).filter((l) => (!atelier || l.atelier_id === atelier) && actifLe(ligneVal.get(l.id), todayIsoRef));
+  const lignes = (lignesD ?? []).filter((l) => correspond(atelier, l.atelier_id) && actifLe(ligneVal.get(l.id), todayIsoRef));
   const postes = lignes.flatMap((l) => (l.poste ?? []).filter((p) => p.actif && !p.zone_attente && actifLe(posteVal.get(p.id), todayIsoRef)).map((p) => ({ id: p.id, nom: p.nom, ligne: l.nom, atelierId: l.atelier_id, atelierNom: l.atelier_id ? atelierNom.get(l.atelier_id) ?? "—" : "Sans service", categorie: p.categorie ?? "operateur", remplacable: p.remplacable !== false, min: p.niveau_min_requis ?? 0, besoinActuel: p.objectif_polyvalence ?? 0, besoinCible: p.objectif_cible ?? 0 })));
 
   // Répartition des niveaux ACTUELS des personnes actives, par poste (niv 1..N).
@@ -293,12 +294,12 @@ export async function chargerPolyvalenceCompetences(
       const moyenne = avec.length ? avec.reduce((s, p) => s + (polyDe.get(p.id) ?? 0), 0) / avec.length : 0;
       return { atelierId: a.id, nom: a.nom, moyenne, nbPersonnes: avec.length };
     })
-    .filter((s) => s.nbPersonnes > 0 && (!atelier || s.atelierId === atelier))
+    .filter((s) => s.nbPersonnes > 0 && correspond(atelier, s.atelierId))
     .sort((a, b) => b.moyenne - a.moyenne);
   const totalPoly = [...polyDe.values()];
   const polyvalenceMoyenne = totalPoly.length ? totalPoly.reduce((s, n) => s + n, 0) / totalPoly.length : 0;
   const personnesADevelopper: PersonnePoly[] = active
-    .filter((p) => polyDe.has(p.id) && (!atelier || p.atelier_id === atelier))
+    .filter((p) => polyDe.has(p.id) && correspond(atelier, p.atelier_id))
     .map((p) => ({ id: p.id, label: `${p.nom} ${p.prenom ?? ""}`.trim(), n: polyDe.get(p.id) ?? 0 }))
     .sort((a, b) => a.n - b.n)
     .slice(0, 10);

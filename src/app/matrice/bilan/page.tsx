@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { correspond, lireListe } from "@/lib/planning-filtres";
 import { redirect } from "next/navigation";
 import { getServerClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
@@ -52,7 +53,7 @@ export default async function BilanPage({
   if (sp.ligne) {
     posteQ = posteQ.eq("ligne_id", sp.ligne);
   } else if (sp.atelier) {
-    const ids = lignes.filter((l) => l.atelier_id === sp.atelier).map((l) => l.id);
+    const ids = lignes.filter((l) => correspond(sp.atelier, l.atelier_id)).map((l) => l.id);
     posteQ = posteQ.in("ligne_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
   }
   const { data: postesD } = await posteQ.returns<Poste[]>();
@@ -60,7 +61,7 @@ export default async function BilanPage({
 
   // Personnes actives (filtre equipe) -> ensemble d'ids
   let persQ = supabase.from("personne").select("id").eq("statut", "ACTIF");
-  if (sp.equipe) persQ = persQ.eq("equipe_id", sp.equipe);
+  if (sp.equipe) persQ = persQ.in("equipe_id", lireListe(sp.equipe)); // plusieurs équipes (Ctrl+clic à la Matrice)
   const { data: persD } = await persQ.returns<{ id: string }[]>();
   const personneIds = new Set((persD ?? []).map((p) => p.id));
 

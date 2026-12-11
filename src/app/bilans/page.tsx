@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { premiereValeur } from "@/lib/planning-filtres";
 import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
 import PageTitle from "@/components/PageTitle";
@@ -41,9 +42,9 @@ export default async function CockpitPage({
   // s'ouvrir sur un périmètre que l'on a vu.
   const sp = await searchParams;
   const [ateliersRef, quartsRef, equipesRef] = await Promise.all([getAteliersC(), getQuartsC(), getEquipesC()]);
-  const atelierRepris = ateliersRef.find((a) => a.id === sp.atelier);
+  const atelierRepris = ateliersRef.find((a) => a.id === premiereValeur(sp.atelier));
   const quartRepris = quartsRef.find((q) => q.code === sp.quart);
-  const equipeReprise = sp.equipe ? equipesRef.find((e) => e.id === sp.equipe) : undefined;
+  const equipeReprise = sp.equipe ? equipesRef.find((e) => e.id === premiereValeur(sp.equipe)) : undefined;
   const qsRepris = new URLSearchParams();
   if (atelierRepris) qsRepris.set("atelier", atelierRepris.id);
   if (quartRepris) qsRepris.set("quart", quartRepris.code);

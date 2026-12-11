@@ -1,4 +1,5 @@
 import { getAdminClient } from "@/lib/supabase-server";
+import { correspond } from "@/lib/planning-filtres";
 import AppHeader from "@/components/AppHeader";
 import { requireModule, canWrite, canRead } from "@/lib/permissions";
 import { getAteliersC, getEquipesC, getTypesAgenceC } from "@/lib/refdata";
@@ -43,7 +44,7 @@ export default async function VisitesPage({
   ]);
 
   const displayedIds = donnees.lignes
-    .filter((l) => (!sp.equipe || l.equipe_id === sp.equipe) && (!sp.atelier || l.atelier_id === sp.atelier))
+    .filter((l) => correspond(sp.equipe, l.equipe_id) && correspond(sp.atelier, l.atelier_id))
     .map((l) => l.id);
 
   // Quarts et postes servent aux contraintes d'affectation, saisies dans la fiche.

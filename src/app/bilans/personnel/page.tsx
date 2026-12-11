@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { correspond } from "@/lib/planning-filtres";
 import { getServerClient } from "@/lib/supabase-server";
 import AppHeader from "@/components/AppHeader";
 import ReportActions from "@/app/bilans/ReportActions";
@@ -53,7 +54,7 @@ export default async function PersonnelReport({ searchParams }: { searchParams: 
   ]);
 
   const allPersons = persD ?? [];
-  const inAt = (p: Personne) => !atelier || p.atelier_id === atelier;
+  const inAt = (p: Personne) => correspond(atelier, p.atelier_id);
   const persons = allPersons.filter(inAt);
   const persAtelier = new Map(allPersons.map((p) => [p.id, p.atelier_id]));
   const active = persons.filter((p) => p.statut === "ACTIF");
@@ -82,7 +83,7 @@ export default async function PersonnelReport({ searchParams }: { searchParams: 
     .sort((a, b) => (a.date_fin ?? "").localeCompare(b.date_fin ?? ""));
 
   // ---- 1.2 Absentéisme (mois) ----
-  const placements = plD.filter((r) => !atelier || persAtelier.get(r.personne_id) === atelier);
+  const placements = plD.filter((r) => correspond(atelier, persAtelier.get(r.personne_id)));
   const absDays = placements.filter((r) => r.motif_absence_id).length;
   const presentDays = placements.filter((r) => r.poste_id).length;
   const taux = absDays + presentDays > 0 ? Math.round((absDays / (absDays + presentDays)) * 1000) / 10 : 0;

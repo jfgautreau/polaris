@@ -1,4 +1,5 @@
 import { getServerClient } from "@/lib/supabase-server";
+import { premiereValeur } from "@/lib/planning-filtres";
 import AppHeader from "@/components/AppHeader";
 import OrdoMonthNav from "@/app/ordonnancement/OrdoMonthNav";
 import ReportAtelierFilter from "@/app/bilans/ReportAtelierFilter";
@@ -20,7 +21,7 @@ const isWeekend = (iso: string) => dow(iso) === 0 || dow(iso) === 6;
 export default async function CouvertureReport({ searchParams }: { searchParams: Promise<{ mois?: string; atelier?: string }> }) {
   const { profile } = await requireRapportBilan("couverture");
   const sp = await searchParams;
-  const atelierDemande = sp.atelier ?? "";
+  const atelierDemande = premiereValeur(sp.atelier); // un service à la fois
   const { year, month0 } = parseMois(sp.mois);
   const days = monthDays(year, month0);
   const isos = days.map((d) => d.iso);

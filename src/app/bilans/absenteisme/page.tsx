@@ -1,4 +1,5 @@
 import { getServerClient } from "@/lib/supabase-server";
+import { correspond } from "@/lib/planning-filtres";
 import AppHeader from "@/components/AppHeader";
 import PageTitle from "@/components/PageTitle";
 import ReportActions from "@/app/bilans/ReportActions";
@@ -65,7 +66,7 @@ export default async function AbsenteismeReport({ searchParams }: { searchParams
   // Population de référence = personnes ACTIVES du périmètre (atelier). Le taux
   // se mesure sur cet effectif × jours ouvrés — jamais sur les jours placés, très
   // incomplets rétroactivement (le planning n'est pas rempli mois par mois).
-  const actifs = persD.filter((p) => p.statut === "ACTIF" && (!atelier || p.atelier_id === atelier));
+  const actifs = persD.filter((p) => p.statut === "ACTIF" && correspond(atelier, p.atelier_id));
   const actifSet = new Set(actifs.map((p) => p.id));
   const effectif = actifs.length;
   const placements = plD.filter((r) => actifSet.has(r.personne_id));

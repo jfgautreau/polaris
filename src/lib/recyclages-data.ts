@@ -4,6 +4,7 @@
 // courant automatiquement. `personne_competence` et `contrat_periode` dépassent
 // 1000 lignes : fetchAll obligatoire.
 
+import { correspond } from "@/lib/planning-filtres";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAll } from "@/lib/fetch-all";
 import { deriverArriveeDepart, type Periode } from "@/lib/personne-statut";
@@ -67,7 +68,7 @@ export async function chargerRecyclages(
     else parPersonne.set(c.personne_id, [c]);
   }
   const personnes: PersonneR[] = (pD ?? [])
-    .filter((p) => (!opts.atelier || p.atelier_id === opts.atelier) && (!opts.equipe || p.equipe_id === opts.equipe))
+    .filter((p) => correspond(opts.atelier, p.atelier_id) && correspond(opts.equipe, p.equipe_id))
     .map((p) => ({ ...p, depart: deriverArriveeDepart(parPersonne.get(p.id) ?? []).date_depart_prevu }));
 
   const formations = toutes.filter((f) => {

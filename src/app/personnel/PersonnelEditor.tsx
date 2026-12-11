@@ -20,6 +20,7 @@ import { etatDepart } from "@/lib/absences-periodes";
 import { statutALaDate, libelleStatut, couleurStatut, type StatutPersonne } from "@/lib/personne-statut";
 import { classeurXlsx, type CelluleXlsx } from "@/lib/xlsx";
 import { nomFichierSur, telechargerFichier, TYPE_XLSX } from "@/lib/telecharger";
+import { basculerSelection, correspond, ecrireListe, lireListe } from "@/lib/planning-filtres";
 import { lireTri, trierAvecVidesEnFin, triSuivant, type Tri, type ValeurTri } from "@/lib/personnel-tri";
 
 type HMap = Record<string, { debut: string; fin: string }>;
@@ -687,11 +688,10 @@ export default function PersonnelEditor({
   // de tout melanger. Un clic sur « Tous », « A venir » ou « Parti » reste
   // possible, sans persister d'une visite a l'autre.
   // ⚠️ PORTÉ PAR L'URL (?statut=) pour survivre à un rafraîchissement.
-  const statutInit = (() => {
-    const v = searchParams.get("statut");
-    return v === "A_VENIR" || v === "ACTIF" || v === "PARTI" ? v : "";
-  })();
-  const [statutFilter, setStatutFilter] = useState<"" | "A_VENIR" | "ACTIF" | "PARTI">(statutInit);
+  // Ctrl+clic (2026-12-11) : Statut, Contrat, Service et Équipe acceptent
+  // plusieurs valeurs, gardées en chaîne « a,b » (comme dans l'URL).
+  const statutInit = ecrireListe(lireListe(searchParams.get("statut")).filter((v) => v === "A_VENIR" || v === "ACTIF" || v === "PARTI"));
+  const [statutFilter, setStatutFilter] = useState(statutInit);
   // Filtre secondaire : ne montrer que les fiches a completer (champs manquants).
   // Utile pour une session de menage RH. Off par defaut. ⚠️ PORTÉ PAR L'URL
   // (?fiche=incompletes).
@@ -736,7 +736,11 @@ export default function PersonnelEditor({
   }
   const chooseAtelier = (v: string) => { setAtelierFilter(v); pushUrl({ service: v }); };
   const chooseEquipe = (v: string) => { setEquipeFilter(v); pushUrl({ equipe: v }); };
-  const chooseStatut = (v: "" | "A_VENIR" | "ACTIF" | "PARTI") => { setStatutFilter(v); pushUrl({ statut: v }); };
+  const chooseStatut = (v: string) => { setStatutFilter(v); pushUrl({ statut: v }); };
+  // Nouvelle valeur d'un filtre multiple : clic = cette valeur seule, Ctrl+clic = ajout / retrait.
+  const bascule = (actuel: string, v: string, e: React.MouseEvent) =>
+    ecrireListe(basculerSelection(lireListe(actuel), v, e.ctrlKey || e.metaKey));
+  const estChoisi = (actuel: string, v: string) => lireListe(actuel).includes(v);
   const chooseFiche = (v: boolean) => { setIncompletFilter(v); pushUrl({ fiche: v }); };
   // Ligne en cours de frappe : triée sur sa valeur D'AVANT la saisie, sinon elle
   // sauterait ailleurs à chaque touche (et le champ perdrait le focus). Le
@@ -924,10 +928,10 @@ export default function PersonnelEditor({
     }
     // On compare au statut CALCULE (source de verite), pas au cache : evite
     // toute divergence quand la bascule quotidienne n'a pas encore ete faite.
-    if (statutFilter && statutALaDate(r, today) !== statutFilter) return false;
-    if (contratFilter && r.type_contrat !== contratFilter) return false;
-    if (atelierFilter && r.atelier_id !== atelierFilter) return false;
-    if (equipeFilter && r.equipe_id !== equipeFilter) return false;
+    if (!correspond(statutFilter, statutALaDate(r, today))) return false;
+    if (!correspond(contratFilter, r.type_contrat)) return false;
+    if (!correspond(atelierFilter, r.atelier_id)) return false;
+    if (!correspond(equipeFilter, r.equipe_id)) return false;
     if (incompletFilter && !ficheIncomplete(r)) return false;
     return true;
   }
@@ -1070,11 +1074,11 @@ export default function PersonnelEditor({
   // Impression : cadre du tableau et rappel des filtres en tête de page.
   const cadreImpression = useRef<HTMLDivElement>(null);
   const filtresImprimes = (enRecherche ? [] : [
-    statutFilter === "" ? "Tous statuts" : libelleStatut(statutFilter as StatutPersonne),
+    statutFilter === "" ? "Tous statuts" : lireListe(statutFilter).map((v) => libelleStatut(v as StatutPersonne)).join(", "),
     incompletFilter ? "Fiches incomplètes" : "",
-    contratFilter ? `Contrat ${types.find((t) => t.code === contratFilter)?.libelle ?? contratFilter}` : "",
-    atelierFilter ? `Service ${ateliers.find((a) => a.id === atelierFilter)?.nom ?? ""}` : "Tous services",
-    equipeFilter ? `Équipe ${equipes.find((e) => e.id === equipeFilter)?.nom ?? ""}` : "",
+    contratFilter ? `Contrat ${lireListe(contratFilter).map((c) => types.find((t) => t.code === c)?.libelle ?? c).join(", ")}` : "",
+    atelierFilter ? `Service ${lireListe(atelierFilter).map((id) => ateliers.find((a) => a.id === id)?.nom ?? "").join(", ")}` : "Tous services",
+    equipeFilter ? `Équipe ${lireListe(equipeFilter).map((id) => equipes.find((e) => e.id === id)?.nom ?? "").join(", ")}` : "",
   ]).concat([
     gq ? `Recherche « ${gq} » (tout le personnel)` : "",
     tri ? `Tri ${cols.find((c) => c.key === tri.col)?.label ?? tri.col} ${tri.sens === "asc" ? "croissant" : "décroissant"}` : "",
@@ -1260,9 +1264,9 @@ export default function PersonnelEditor({
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Statut</span>
               <div className="segments">
                 <button type="button" className={statutFilter === "" ? "seg active" : "seg"} onClick={() => chooseStatut("")}>Tous</button>
-                <button type="button" className={statutFilter === "A_VENIR" ? "seg active" : "seg"} onClick={() => chooseStatut("A_VENIR")}>À venir</button>
-                <button type="button" className={statutFilter === "ACTIF" ? "seg active" : "seg"} onClick={() => chooseStatut("ACTIF")}>Actif</button>
-                <button type="button" className={statutFilter === "PARTI" ? "seg active" : "seg"} onClick={() => chooseStatut("PARTI")}>Parti</button>
+                <button type="button" className={estChoisi(statutFilter, "A_VENIR") ? "seg active" : "seg"} onClick={(e) => chooseStatut(bascule(statutFilter, "A_VENIR", e))} title="Ctrl+clic : sélection multiple">À venir</button>
+                <button type="button" className={estChoisi(statutFilter, "ACTIF") ? "seg active" : "seg"} onClick={(e) => chooseStatut(bascule(statutFilter, "ACTIF", e))} title="Ctrl+clic : sélection multiple">Actif</button>
+                <button type="button" className={estChoisi(statutFilter, "PARTI") ? "seg active" : "seg"} onClick={(e) => chooseStatut(bascule(statutFilter, "PARTI", e))} title="Ctrl+clic : sélection multiple">Parti</button>
               </div>
             </span>
             <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
@@ -1284,7 +1288,7 @@ export default function PersonnelEditor({
               <div className="segments">
                 <button type="button" className={contratFilter === "" ? "seg active" : "seg"} onClick={() => setContratFilter("")}>Tous</button>
                 {types.map((c) => (
-                  <button key={c.code} type="button" className={contratFilter === c.code ? "seg active" : "seg"} onClick={() => setContratFilter(c.code)}>
+                  <button key={c.code} type="button" className={estChoisi(contratFilter, c.code) ? "seg active" : "seg"} onClick={(e) => setContratFilter(bascule(contratFilter, c.code, e))} title="Ctrl+clic : sélection multiple">
                     {c.libelle}
                   </button>
                 ))}
@@ -1319,7 +1323,7 @@ export default function PersonnelEditor({
               <div className="segments">
                 <button type="button" className={atelierFilter === "" ? "seg active" : "seg"} onClick={() => chooseAtelier("")}>Tous</button>
                 {ateliersPresents.map((a) => (
-                  <button key={a.id} type="button" className={atelierFilter === a.id ? "seg active" : "seg"} onClick={() => chooseAtelier(a.id)}>{a.nom}</button>
+                  <button key={a.id} type="button" className={estChoisi(atelierFilter, a.id) ? "seg active" : "seg"} onClick={(e) => chooseAtelier(bascule(atelierFilter, a.id, e))} title="Ctrl+clic : sélection multiple">{a.nom}</button>
                 ))}
               </div>
             </span>
@@ -1328,7 +1332,7 @@ export default function PersonnelEditor({
               <div className="segments">
                 <button type="button" className={equipeFilter === "" ? "seg active" : "seg"} onClick={() => chooseEquipe("")}>Toutes</button>
                 {equipesPresentes.map((e) => (
-                  <button key={e.id} type="button" className={equipeFilter === e.id ? "seg active" : "seg"} onClick={() => chooseEquipe(e.id)}>
+                  <button key={e.id} type="button" className={estChoisi(equipeFilter, e.id) ? "seg active" : "seg"} onClick={(ev) => chooseEquipe(bascule(equipeFilter, e.id, ev))} title="Ctrl+clic : sélection multiple">
                     <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: e.couleur ?? "#cbd5e1", marginRight: 6, verticalAlign: "middle" }} />
                     {e.nom}
                   </button>
