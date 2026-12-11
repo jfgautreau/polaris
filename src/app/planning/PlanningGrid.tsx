@@ -1534,7 +1534,9 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       {days.map((d) => <col key={d.iso} />)}
     </colgroup>
   );
-  const tStyle: React.CSSProperties = { borderCollapse: "collapse", width: "100%", tableLayout: "fixed" };
+  // margin 0 : la règle globale `table { margin-top: 8px }` laissait un blanc au-dessus de la
+  // bande de quart et du premier nom (2026-12-11, gain de hauteur).
+  const tStyle: React.CSSProperties = { borderCollapse: "collapse", width: "100%", tableLayout: "fixed", margin: 0 };
 
   // Données de référence des lignes (perf, 2026-09-28) : un seul objet, recréé
   // seulement si l'une d'elles change (jamais pendant la saisie).
@@ -1657,7 +1659,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       </div>
 
       {/* Tableau 1 : en-tetes (dates) + bilan/alertes retractable (fixe) */}
-      <div className="card" style={{ overflowX: "hidden", overflowY: "auto", scrollbarGutter: "stable", position: "relative", padding: "6px 12px" }}>
+      <div className="card" style={{ overflowX: "hidden", overflowY: "auto", scrollbarGutter: "stable", position: "relative", padding: "0 12px" }}>
         {/* État d'enregistrement. ⚠️ z-index + fond : sans eux, ce repère (et
             tout refus expliqué qui s'y affichait) restait CACHÉ sous les en-têtes
             figés de la grille (position sticky, z-index 20 à 25) — d'où des refus
