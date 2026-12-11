@@ -137,7 +137,7 @@ export default async function AtelierPlanning({
   // Horaires par place (0088), « poste:quart:numero ».
   const placeMap = new Map<string, HorairePlace>();
   const pNuits = chargerNuitsAvant(admin, site.id, isos);
-  const excMap = new Map<string, { debut: string | null; fin: string | null; motif: string | null }>(); // `${personne}:${iso}` (horaire specifique + commentaire)
+  const excMap = new Map<string, { debut: string | null; fin: string | null; motif: string | null; poste_id?: string | null }>(); // `${personne}:${iso}` (horaire specifique + commentaire)
   type TpHM = Record<string, { debut: string; fin: string }>;
   type TpCfg = { demi?: { source?: string; matin?: TpHM; aprem?: TpHM }; horaires?: TpHM };
   const tpCfgMap = new Map<string, TpCfg>(); // personne_id -> tp_config (temps partiel)
@@ -201,10 +201,10 @@ export default async function AtelierPlanning({
         .returns<{ jour: string; quart_code: string; actif: boolean }[]>(),
       admin
         .from("horaire_exception")
-        .select("personne_id, jour, debut, fin, motif")
+        .select("personne_id, jour, debut, fin, motif, poste_id")
         .eq("site_id", site.id)
         .in("jour", isos)
-        .returns<{ personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null }[]>(),
+        .returns<{ personne_id: string; jour: string; debut: string | null; fin: string | null; motif: string | null; poste_id: string | null }[]>(),
       admin
         .from("personne")
         .select("id, tp_config, equipe_id")
@@ -217,7 +217,7 @@ export default async function AtelierPlanning({
       if (h.debut_apres_nuit || h.fin_apres_nuit)
         apresNuitMap.set(`${h.poste_id}:${h.quart_code}:${h.jour}`, { debut: h.debut_apres_nuit, fin: h.fin_apres_nuit });
     }
-    for (const e of exc ?? []) excMap.set(`${e.personne_id}:${e.jour}`, { debut: e.debut, fin: e.fin, motif: e.motif });
+    for (const e of exc ?? []) excMap.set(`${e.personne_id}:${e.jour}`, { debut: e.debut, fin: e.fin, motif: e.motif, poste_id: e.poste_id });
   for (const h of await pPlaces) placeMap.set(`${h.poste_id}:${h.quart_code}:${h.numero}`, { debut: h.debut, fin: h.fin, debutN: h.debut_apres_nuit, finN: h.fin_apres_nuit });
     for (const r of tpH ?? []) if (r.tp_config) tpCfgMap.set(r.id, r.tp_config);
     // TP bloque : periodes datees (tp_periode, 0052) avec repli sur personne.tp_config.
@@ -485,9 +485,12 @@ export default async function AtelierPlanning({
           const exc = excMap.get(`${personId}:${iso}`);
           const h = exc?.debut || exc?.fin ? `${exc.debut ?? "?"}-${exc.fin ?? "?"}` : "";
           const cmt = commentTxt(personId, iso) || absCommentaire.get(`${personId}:${iso}`) || "";
+          // Formation sur poste (0100) : le poste choisi à la pendule, sous le motif.
+          const posteForm = exc?.poste_id ? posteInfo.get(exc.poste_id)?.nom : undefined;
           return (
             <div style={{ lineHeight: 1.2 }}>
               <div style={{ color: MOTIF_COULEUR, fontWeight: 600 }}>{motif}</div>
+              {posteForm && <div style={{ fontWeight: 600 }}>{posteForm}</div>}
               {h && <div style={{ color: "#1d4ed8", fontSize: 14, fontWeight: 800 }}>{h}</div>}
               {cmt && <div style={{ color: "#6b7280", fontStyle: "italic", fontSize: 12 }}>{cmt}</div>}
             </div>

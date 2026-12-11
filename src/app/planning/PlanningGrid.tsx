@@ -493,10 +493,10 @@ const LignePlanning = memo(function LignePlanning({
               </button>
             )}
             {posteForm && (
-              // Poste de la formation, en petit sous le code (hauteur de rangée inchangée).
+              // Poste de la formation, en petit sous le code, centré (hauteur de rangée inchangée).
               <span
                 aria-hidden="true"
-                style={{ position: "absolute", left: 2, right: 14, bottom: 1, fontSize: 8, lineHeight: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "left", pointerEvents: "none", opacity: 0.85 }}
+                style={{ position: "absolute", left: 14, right: 14, bottom: 1, fontSize: 8, lineHeight: 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", textAlign: "center", pointerEvents: "none", opacity: 0.85 }}
               >
                 → {posteForm.court}
               </span>

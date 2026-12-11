@@ -575,7 +575,8 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
 - **Formation sur poste** (« Formation atelier », 0100, 2026-12-10, règles pures `src/lib/formation-poste.ts`) : pour un motif
   coché, la pendule du Planning propose le poste (`horaire_exception.poste_id`, posé par le serveur seulement les jours à motif
   « formation sur poste », sinon null). La personne apparaît dans la tuile du poste au Placement (pointillés, « form. », PDF
-  « (formation) ») et sur sa ligne de l'Affichage par poste, **jamais comptée** (effectif, surnombre, ligne qui tourne). Quart :
+  « (formation) ») et sur sa ligne de l'Affichage par poste, **jamais comptée** ; sur l'Affichage TV, le nom du poste sous le motif
+  (2026-12-11) ; au Planning, « → poste » centré en bas de la case (effectif, surnombre, ligne qui tourne). Quart :
   celui de son équipe s'il est dans le cycle du poste, sinon tous les quarts où le poste tourne.
 - **Param. RH** (`/admin/motifs`, droit `motifs`) : motifs (code GT, planifié ou non, affiché sur le « PDF pour Affich. »,
   « Motif masqué » sur l'Affichage, 0098), agences, accueils des nouveaux (0096), nom du fichier Excel intérim (`parametre_rh`, 0093), types de contrat (`avec_agence`), case **« Formation sur poste »** (0100). La fenêtre d'affichage TV a été retirée le 2026-12-10 (table `parametre_affichage` restée en base, encore écrite à la création d'un site — sans effet). L'import des absences du logiciel RH a été **retiré**
