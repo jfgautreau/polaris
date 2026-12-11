@@ -913,7 +913,15 @@ export default function PersonnelEditor({
   // plus de piège d'ordre de déclaration (TDZ) pour le filtre « Incomplètes ».
   // Déclarée AVANT doCreate, qui l'appelle (le React Compiler renonce sur une
   // fonction utilisée avant sa déclaration).
+  // Recherche par nom (2026-12-11) : elle PASSE AU-DESSUS des filtres (statut, fiche,
+  // contrat, service, équipe) — on trouve la personne où qu'elle soit, partis compris.
+  // Les filtres restent choisis, « en veille », et reprennent quand on efface.
+  const enRecherche = gTerms.length > 0;
   function passeFiltres(r: Row): boolean {
+    if (enRecherche) {
+      const hay = searchCols.map((c) => cellText(r, c.key)).join(" ");
+      return gTerms.every((t) => hay.includes(t));
+    }
     // On compare au statut CALCULE (source de verite), pas au cache : evite
     // toute divergence quand la bascule quotidienne n'a pas encore ete faite.
     if (statutFilter && statutALaDate(r, today) !== statutFilter) return false;
@@ -921,11 +929,6 @@ export default function PersonnelEditor({
     if (atelierFilter && r.atelier_id !== atelierFilter) return false;
     if (equipeFilter && r.equipe_id !== equipeFilter) return false;
     if (incompletFilter && !ficheIncomplete(r)) return false;
-    // Recherche globale : tous les mots doivent apparaitre dans une colonne cherchable.
-    if (gTerms.length) {
-      const hay = searchCols.map((c) => cellText(r, c.key)).join(" ");
-      if (!gTerms.every((t) => hay.includes(t))) return false;
-    }
     return true;
   }
 
@@ -1066,15 +1069,19 @@ export default function PersonnelEditor({
   );
   // Impression : cadre du tableau et rappel des filtres en tête de page.
   const cadreImpression = useRef<HTMLDivElement>(null);
-  const filtresImprimes = [
+  const filtresImprimes = (enRecherche ? [] : [
     statutFilter === "" ? "Tous statuts" : libelleStatut(statutFilter as StatutPersonne),
     incompletFilter ? "Fiches incomplètes" : "",
     contratFilter ? `Contrat ${types.find((t) => t.code === contratFilter)?.libelle ?? contratFilter}` : "",
     atelierFilter ? `Service ${ateliers.find((a) => a.id === atelierFilter)?.nom ?? ""}` : "Tous services",
     equipeFilter ? `Équipe ${equipes.find((e) => e.id === equipeFilter)?.nom ?? ""}` : "",
-    gq ? `Recherche « ${gq} »` : "",
+  ]).concat([
+    gq ? `Recherche « ${gq} » (tout le personnel)` : "",
     tri ? `Tri ${cols.find((c) => c.key === tri.col)?.label ?? tri.col} ${tri.sens === "asc" ? "croissant" : "décroissant"}` : "",
-  ].filter(Boolean).join(" · ");
+  ]).filter(Boolean).join(" · ");
+  // Filtres en veille pendant une recherche : grisés, toujours cliquables.
+  const veille: React.CSSProperties = enRecherche ? { opacity: 0.4 } : {};
+  const titreVeille = enRecherche ? "Ignoré pendant la recherche : effacez la recherche pour l'appliquer de nouveau" : undefined;
 
   // Extraction Excel (2026-12-10) : MÊMES lignes (filtres + tri) et mêmes colonnes
   // que l'impression. Les boutons / pastilles deviennent du texte : Abs. → départ
@@ -1243,8 +1250,13 @@ export default function PersonnelEditor({
               ✓ {annonce}
             </span>
           )}
+          {enRecherche && (
+            <span role="status" style={{ padding: "3px 10px", fontSize: 12, fontWeight: 600, color: "#1e3a8a", background: "#dbeafe", border: "1px solid #93c5fd", borderRadius: 999, whiteSpace: "nowrap" }}>
+              Recherche sur tout le personnel — filtres en veille
+            </span>
+          )}
           <span className="hb-fin">
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Statut</span>
               <div className="segments">
                 <button type="button" className={statutFilter === "" ? "seg active" : "seg"} onClick={() => chooseStatut("")}>Tous</button>
@@ -1253,7 +1265,7 @@ export default function PersonnelEditor({
                 <button type="button" className={statutFilter === "PARTI" ? "seg active" : "seg"} onClick={() => chooseStatut("PARTI")}>Parti</button>
               </div>
             </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Fiche</span>
               <div className="segments">
                 <button type="button" className={!incompletFilter ? "seg active" : "seg"} onClick={() => chooseFiche(false)}>Toutes</button>
@@ -1267,7 +1279,7 @@ export default function PersonnelEditor({
                 </button>
               </div>
             </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Contrat</span>
               <div className="segments">
                 <button type="button" className={contratFilter === "" ? "seg active" : "seg"} onClick={() => setContratFilter("")}>Tous</button>
@@ -1302,7 +1314,7 @@ export default function PersonnelEditor({
             </button>
           </span>
           <span className="hb-fin">
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Service</span>
               <div className="segments">
                 <button type="button" className={atelierFilter === "" ? "seg active" : "seg"} onClick={() => chooseAtelier("")}>Tous</button>
@@ -1311,7 +1323,7 @@ export default function PersonnelEditor({
                 ))}
               </div>
             </span>
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, ...veille }} title={titreVeille}>
               <span className="muted" style={{ fontWeight: 600, fontSize: 13 }}>Équipe</span>
               <div className="segments">
                 <button type="button" className={equipeFilter === "" ? "seg active" : "seg"} onClick={() => chooseEquipe("")}>Toutes</button>

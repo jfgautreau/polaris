@@ -462,7 +462,8 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   contrat ou agence manquante ; **reflets du contrat** (`type_contrat`, agence, dates) recalculés
   par `src/lib/personne-reflets.ts` — toute écriture de `contrat_periode` hors de
   `/api/personnel` (fusion de doublons…) doit l'appeler (`statut` seul est un trigger, L62) ; engrenage unique (commentaire, poste fixe, RGPD) ; **imprimante** (2026-12-04, `ImpressionPersonnel`) : tableau filtré, champs remplacés par leur texte au `beforeprint` ; **Excel** à côté (2026-12-10, mêmes lignes et colonnes) ; **tri par en-tête** (`?tri=&sens=`, `personnel-tri.ts`, vides en fin) ; « Cycle de vie » s'appelle **« Historique »** à l'écran (fichiers inchangés) ; fusion : les colonnes uniques (matricule) sont écrites APRÈS la suppression du doublon (`fusion-personnes.ts`) ;
-  recherche multi-colonnes ; filtres dans l'URL. **Colonne Accueil** (0096, 2026-11-23) : une
+  recherche multi-colonnes, qui **passe au-dessus des filtres** (2026-12-11 : statut, fiche, contrat, service, équipe ignorés,
+  grisés « en veille », `enRecherche` dans `passeFiltres`) ; filtres dans l'URL. **Colonne Accueil** (0096, 2026-11-23) : une
   pastille par accueil actif de Param. RH (table `accueil`, libellés libres, aucun lien avec les
   services), entre « ⚠ 18m » et « Point. » ; OK = `personne.accueils[accueil_id] = date`, op `accueil`
   de `/api/personnel` ; absente si le site n'a aucun accueil (La Vraie Croix).

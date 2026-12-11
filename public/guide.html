@@ -935,7 +935,9 @@
             <li><strong>Imprimante</strong>, sous « Ajouter » : imprime le tableau tel qu'il est filtré (A4 paysage), en petit et sans texte coupé, avec les filtres et la date d'édition en tête ; l'en-tête des colonnes se répète à chaque page.</li>
             <li><strong>Excel</strong>, juste à côté de l'imprimante : télécharge le même tableau (mêmes lignes, mêmes colonnes, même ordre) en fichier Excel daté.</li>
             <li><strong>Les en-têtes de colonne</strong> trient le tableau : un clic trie dans l'ordre croissant (▲), un second dans l'ordre décroissant (▼). Les cases vides vont toujours en fin de liste. Le tri vaut aussi pour l'impression et l'Excel.</li>
-            <li><strong>Les filtres</strong> : Statut (Tous, À venir, Actif, Parti), Fiche (Toutes, ⚠ Incomplètes), Contrat, puis Service et Équipe.</li>
+            <li><strong>Les filtres</strong> : Statut (Tous, À venir, Actif, Parti), Fiche (Toutes, ⚠ Incomplètes), Contrat, puis Service et Équipe.
+              <strong>La recherche passe au-dessus des filtres</strong> : dès qu'un nom est tapé, elle cherche dans tout le personnel,
+              partis compris ; les filtres restent choisis mais grisés (« filtres en veille ») et s'appliquent de nouveau quand on efface la recherche.</li>
             <li><strong>Contrat et Statut</strong> sont des résultats : un clic ouvre l'<strong>Historique</strong>, où l'on gère les contrats.</li>
             <li><strong>Abs.</strong> ouvre les absences de la personne ; <strong>TP</strong> son temps partiel (« TP » coloré = un temps partiel est réglé).</li>
             <li><strong>L'engrenage</strong> ouvre la fiche (commentaire, poste fixe, RGPD) ; la case à cocher sert à fusionner deux fiches.</li>
@@ -2123,7 +2125,7 @@
           <dd>Cette personne n'est pas dans votre équipe : seul son chef d'équipe (ou un compte aux droits complets) peut la placer.</dd>
 
           <dt>Je ne trouve pas quelqu'un.</dt>
-          <dd>Tapez son nom dans la recherche : elle ignore les filtres d'équipe et de service. Au Personnel, passez le statut sur « Tous » : la personne est peut-être « À venir » ou « Partie ».</dd>
+          <dd>Tapez son nom dans la recherche : elle ignore les filtres d'équipe et de service. Au Personnel, elle ignore tous les filtres, statut compris : une personne « À venir » ou « Partie » est trouvée aussi.</dd>
 
           <dt>Les codes de poste dans les cases ne me parlent pas.</dt>
           <dd>Passez la souris sur la case : l'info-bulle donne le nom complet du poste et sa ligne. La liste complète des codes est dans le Référentiel (colonne Code).</dd>
