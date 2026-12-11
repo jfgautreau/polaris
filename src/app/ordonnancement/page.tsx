@@ -6,7 +6,8 @@ import PageTitle from "@/components/PageTitle";
 import { requireModule, canWrite } from "@/lib/permissions";
 import { parseMonday, weekDays, isoDate, mondayOf, addDays, isoWeekNumber, dowMon, type Jour } from "@/lib/week";
 import { getProfils } from "@/lib/semaine-type";
-import { chargerPosteQuart, tourneSurQuart } from "@/lib/poste-quart";
+import { chargerPosteQuart, tourneSurQuart, effectifSurQuart } from "@/lib/poste-quart";
+import { cleObjectif } from "@/lib/objectif-operateurs";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
 import OrdoGrid from "./OrdoGrid";
 import OrdoQuinzaineNav from "./OrdoQuinzaineNav";
@@ -16,7 +17,7 @@ type Ligne = {
   nom: string;
   ordre_affichage: number | null;
   atelier: { id: string; nom: string; ordre_affichage: number | null } | null;
-  poste: { id: string; actif: boolean }[];
+  poste: { id: string; actif: boolean; categorie: string | null; effectif_requis: number | null }[];
 };
 type Quart = { code: string; libelle: string; ordre: number; creneau: string | null };
 
@@ -29,6 +30,9 @@ export default async function OrdonnancementPage({
 }) {
   const { profile, perms } = await requireModule("ordonnancement", "read");
   const canEdit = canWrite(perms, "ordonnancement");
+  // Objectif opérateurs (0103) : droit dédié de la production, indépendant de
+  // l’écriture de l’Ordonnancement (ouverture des quarts et des lignes).
+  const canEditObjectif = canWrite(perms, "objectif_operateurs");
 
   const sp = await searchParams;
   // Fenêtre de 2 semaines pleines à partir du lundi de la semaine choisie (défaut : semaine courante).
@@ -57,11 +61,11 @@ export default async function OrdonnancementPage({
   }
 
   const supabase = await getServerClient();
-  const [{ data: quartsD }, { data: lignesD }, { data: jq }, ov, pq, profils, ligneVal, posteVal] = await Promise.all([
+  const [{ data: quartsD }, { data: lignesD }, { data: jq }, ov, pq, profils, ligneVal, posteVal, { data: objD, error: eObj }] = await Promise.all([
     supabase.from("quart").select("code, libelle, ordre, creneau").order("ordre").returns<Quart[]>(),
     supabase
       .from("ligne")
-      .select("id, nom, ordre_affichage, atelier:atelier_id(id, nom, ordre_affichage), poste(id, actif)")
+      .select("id, nom, ordre_affichage, atelier:atelier_id(id, nom, ordre_affichage), poste(id, actif, categorie, effectif_requis)")
       .eq("actif", true)
       .returns<Ligne[]>(),
     supabase
@@ -81,7 +85,16 @@ export default async function OrdonnancementPage({
     getProfils(supabase, profile.siteId),
     chargerValidites(supabase, "ligne"),
     chargerValidites(supabase, "poste"),
+    // Objectifs opérateurs de la quinzaine (≤ 14 j × quarts × services : bien
+    // moins de 1000 lignes). Table absente (0103 pas encore jouée) = aucun objectif.
+    supabase
+      .from("objectif_operateurs")
+      .select("atelier_id, jour, quart_code, nombre")
+      .in("jour", isos)
+      .returns<{ atelier_id: string; jour: string; quart_code: string; nombre: number }[]>(),
   ]);
+  const objectifs: Record<string, number> = {};
+  if (!eObj) for (const r of objD ?? []) objectifs[cleObjectif(r.atelier_id, r.jour, r.quart_code)] = r.nombre;
   // Validité datée (0071) à AUJOURD'HUI : ligne / poste fermé (date atteinte) est masqué.
   const todayIsoRef = isoDate(new Date());
 
@@ -113,6 +126,21 @@ export default async function OrdonnancementPage({
       .filter((q) => (l.poste ?? []).some((p) => p.actif && actifLe(posteVal.get(p.id), todayIsoRef) && tourneSurQuart(pq, p.id, q.code)))
       .map((q) => q.code);
 
+  // Besoin « Référentiel » en opérateurs d’une ligne, par quart : effectif sur
+  // ce quart des postes actifs de catégorie « opérateur » (repli de l’objectif
+  // quand la production n’a rien saisi — même calcul que le bilan du Planning).
+  const effOperateurs = (l: Ligne) => {
+    const out: Record<string, number> = {};
+    for (const q of quarts) {
+      let n = 0;
+      for (const p of l.poste ?? [])
+        if (p.actif && (p.categorie ?? "operateur") === "operateur" && actifLe(posteVal.get(p.id), todayIsoRef) && tourneSurQuart(pq, p.id, q.code))
+          n += effectifSurQuart(pq, p.id, q.code, p.effectif_requis ?? 0);
+      out[q.code] = n;
+    }
+    return out;
+  };
+
   const lignes = (lignesD ?? [])
     .slice()
     .filter((l) => actifLe(ligneVal.get(l.id), todayIsoRef)) // fermeture datée atteinte -> ligne masquée
@@ -120,8 +148,10 @@ export default async function OrdonnancementPage({
     .map((l) => ({
       id: l.id,
       nom: l.nom,
+      atelierId: l.atelier?.id ?? "",
       atelierNom: l.atelier?.nom ?? "—",
       quarts: quartsDeLigne(l),
+      effOp: effOperateurs(l),
     }))
     .filter((l) => l.quarts.length > 0);
 
@@ -157,6 +187,8 @@ export default async function OrdonnancementPage({
           ouvertureState={ouvertureState}
           profils={profils}
           canEdit={canEdit}
+          objectifs={objectifs}
+          canEditObjectif={canEditObjectif}
         />
       </div>
     </>

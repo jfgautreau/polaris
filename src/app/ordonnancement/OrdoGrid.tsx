@@ -4,10 +4,13 @@ import { Fragment, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ModaleDeplacable from "@/components/ModaleDeplacable";
 import { FillIcon } from "@/components/icons";
+import { cleObjectif, lireNombreObjectif, OBJECTIF_MAX } from "@/lib/objectif-operateurs";
 
 type Jour = { iso: string; nom: string; num: string; firstOfWeek?: boolean };
 type Quart = { code: string; libelle: string; ordre: number; creneau: string | null };
-type Ligne = { id: string; nom: string; atelierNom: string; quarts: string[] };
+// effOp : besoin en opérateurs de la ligne par quart, d’après le Référentiel
+// (repli de l’objectif quand la production n’a rien saisi).
+type Ligne = { id: string; nom: string; atelierId: string; atelierNom: string; quarts: string[]; effOp: Record<string, number> };
 type WeekBlock = { num: number; year: number; span: number };
 type Profil = { id: string; nom: string; par_defaut: boolean };
 
@@ -31,6 +34,8 @@ export default function OrdoGrid({
   ouvertureState,
   profils = [],
   canEdit = true,
+  objectifs = {},
+  canEditObjectif = false,
 }: {
   days: Jour[];
   weekBlocks?: WeekBlock[];
@@ -44,6 +49,8 @@ export default function OrdoGrid({
   ouvertureState: Record<string, boolean>;
   profils?: Profil[];
   canEdit?: boolean;
+  objectifs?: Record<string, number>;
+  canEditObjectif?: boolean;
 }) {
   const router = useRouter();
   // Refs vers les tables Activation / Corps / Journée : le survol d'une case
@@ -81,6 +88,10 @@ export default function OrdoGrid({
   const [jq, setJq] = useState<Record<string, boolean>>(jourQuartState);
   const [ov, setOv] = useState<Record<string, boolean>>(ouvertureState);
   const [saving, setSaving] = useState(false);
+  // Objectif opérateurs (0103) : valeurs enregistrées (clé service|jour|quart) et
+  // texte en cours de frappe (enregistré en quittant la case, jamais à la frappe).
+  const [obj, setObj] = useState<Record<string, number>>(objectifs);
+  const [brouillon, setBrouillon] = useState<Record<string, string>>({});
   const [erreur, setErreur] = useState<string | null>(null);
   const [initIsos, setInitIsos] = useState<string[] | null>(null);
   // Bandeau d'information après une fermeture qui laisse des affectations en
@@ -229,6 +240,75 @@ export default function OrdoGrid({
     post({ type: "ligne", quart_code: code, ligne_id: lg, jour: iso, value: next }, rollback, false);
   }
 
+  // Besoin du Référentiel en opérateurs d’un service, un jour × quart : somme
+  // des lignes OUVERTES ce jour (suit les cases cochées ci-dessous en direct).
+  const besoinReferentiel = (atelierId: string, code: string, iso: string) =>
+    lignes.reduce((s, l) => s + (l.atelierId === atelierId && ligneOuverte(code, l.id, iso) ? l.effOp[code] ?? 0 : 0), 0);
+
+  async function enregistrerObjectif(atelierId: string, iso: string, code: string) {
+    const k = cleObjectif(atelierId, iso, code);
+    const texte = brouillon[k];
+    setBrouillon((s) => { const n = { ...s }; delete n[k]; return n; });
+    if (texte === undefined) return;
+    const nombre = lireNombreObjectif(texte);
+    if (nombre === undefined) {
+      setErreur(`Objectif invalide : un nombre entier de 0 à ${OBJECTIF_MAX}.`);
+      return;
+    }
+    const avant = obj[k];
+    if ((nombre ?? undefined) === avant) return;
+    const poser = (v: number | undefined) =>
+      setObj((s) => { const n = { ...s }; if (v === undefined) delete n[k]; else n[k] = v; return n; });
+    poser(nombre ?? undefined);
+    setSaving(true);
+    setErreur(null);
+    const res = await fetch("/api/ordonnancement/objectif", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ atelier_id: atelierId, jour: iso, quart_code: code, nombre }),
+    }).catch(() => null);
+    setSaving(false);
+    if (!res || !res.ok) {
+      const j = res ? ((await res.json().catch(() => ({}))) as { error?: string }) : {};
+      poser(avant);
+      setErreur(j.error ?? "Échec de l’enregistrement de l’objectif.");
+    }
+  }
+
+  const objectifCell = (atelierId: string, atelierNom: string, d: Jour, q: Quart, firstOfDay: boolean) => {
+    const k = cleObjectif(atelierId, d.iso, q.code);
+    const active = quartActif(q.code, d.iso);
+    const saisi = obj[k];
+    const ref = besoinReferentiel(atelierId, q.code, d.iso);
+    const border: React.CSSProperties = firstOfDay ? sepDay(d) : { borderLeft: "1px solid #eef2f7" };
+    const titre = active
+      ? `Objectif opérateurs — ${atelierNom} — ${q.libelle} : ${saisi !== undefined ? `${saisi} (saisi)` : `${ref} (Référentiel)`}`
+      : `${q.libelle} inactif ce jour : pas d’objectif`;
+    const editable = canEditObjectif && active;
+    return (
+      <td key={`obj:${d.iso}:${q.code}`} style={{ textAlign: "center", padding: 0, background: !active ? "#f1f5f9" : saisi !== undefined ? "#fef9c3" : "#fffbeb", ...border }} title={titre}>
+        {editable ? (
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label={titre}
+            value={brouillon[k] ?? (saisi !== undefined ? String(saisi) : "")}
+            placeholder={String(ref)}
+            onChange={(e) => { const v = e.target.value; setBrouillon((s) => ({ ...s, [k]: v })); }}
+            onBlur={() => enregistrerObjectif(atelierId, d.iso, q.code)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              if (e.key === "Escape") setBrouillon((s) => { const n = { ...s }; delete n[k]; return n; });
+            }}
+            style={{ width: "100%", boxSizing: "border-box", margin: 0, padding: 0, border: "none", background: "transparent", textAlign: "center", fontSize: 11, fontWeight: saisi !== undefined ? 700 : 400, height: 20, minWidth: 0 }}
+          />
+        ) : active ? (
+          <span style={{ fontSize: 11, fontWeight: saisi !== undefined ? 700 : 400, color: saisi !== undefined ? "var(--text)" : "#94a3b8" }}>{saisi ?? ref}</span>
+        ) : null}
+      </td>
+    );
+  };
+
   const currentSet = new Set(currentWeekIsos);
   const currentBlockIdx = blockIsos.findIndex((isos) => isos.some((iso) => currentSet.has(iso)));
   const dayBg = (iso: string) => (iso === todayIso ? "#dbeafe" : currentSet.has(iso) ? "#eff6ff" : undefined);
@@ -236,10 +316,10 @@ export default function OrdoGrid({
     d.firstOfWeek ? { borderLeft: "2px solid #94a3b8" } : { borderLeft: "1px solid #e2e8f0" };
 
   const groupsFrom = (src: Ligne[]) => {
-    const out: { atelierNom: string; lignes: Ligne[] }[] = [];
+    const out: { atelierId: string; atelierNom: string; lignes: Ligne[] }[] = [];
     for (const l of src) {
       let g = out[out.length - 1];
-      if (!g || g.atelierNom !== l.atelierNom) { g = { atelierNom: l.atelierNom, lignes: [] }; out.push(g); }
+      if (!g || g.atelierId !== l.atelierId) { g = { atelierId: l.atelierId, atelierNom: l.atelierNom, lignes: [] }; out.push(g); }
       g.lignes.push(l);
     }
     return out;
@@ -372,10 +452,18 @@ export default function OrdoGrid({
               <ColsGrid />
               <tbody>
                 {groupsFrom(gridLignes).map((g) => (
-                  <Fragment key={`ate:${g.atelierNom}`}>
+                  <Fragment key={`ate:${g.atelierId}:${g.atelierNom}`}>
                     <tr>
                       <td colSpan={1 + days.length * ncq} style={{ background: "#eef2f7", fontWeight: 700, fontSize: 12, padding: "3px 8px" }}>{g.atelierNom}</td>
                     </tr>
+                    {g.atelierId && (
+                      <tr>
+                        <td style={{ whiteSpace: "nowrap", paddingLeft: 14, fontSize: 12, fontWeight: 600, color: "#92400e", background: "#fffbeb" }} title={"Nombre d’opérateurs voulus par quart (opérateurs de ligne et CDT). Case vide : besoin calculé depuis le Référentiel, en gris."}>
+                          Objectif opérateurs
+                        </td>
+                        {days.map((d) => columnQuarts.map((q, qi) => objectifCell(g.atelierId, g.atelierNom, d, q, qi === 0)))}
+                      </tr>
+                    )}
                     {g.lignes.map((l) => (
                       <tr key={l.id}>
                         <td style={{ whiteSpace: "nowrap", paddingLeft: 14 }}>{l.nom}</td>
@@ -414,7 +502,7 @@ export default function OrdoGrid({
                     </thead>
                     <tbody>
                       {groupsFrom(jLignes).map((g) => (
-                        <Fragment key={`jate:${g.atelierNom}`}>
+                        <Fragment key={`jate:${g.atelierId}:${g.atelierNom}`}>
                           <tr>
                             <td colSpan={1 + days.length * ncq} style={{ background: "#eef2f7", fontWeight: 700, fontSize: 12, padding: "3px 8px" }}>{g.atelierNom}</td>
                           </tr>

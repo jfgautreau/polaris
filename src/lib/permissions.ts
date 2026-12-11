@@ -10,7 +10,9 @@ export type Niveau = "none" | "read" | "write";
 
 // Modules de l'application. `admin: true` = page de gestion (menu visible si
 // droit d'ecriture) ; sinon module operationnel (menu visible des la lecture).
-export const MODULES: { key: string; label: string; href: string; admin: boolean }[] = [
+// `menu: false` = droit sans entrée de menu propre (il agit dans l’écran d’un
+// autre module).
+export const MODULES: { key: string; label: string; href: string; admin: boolean; menu?: boolean }[] = [
   { key: "personnel", label: "Personnel", href: "/personnel", admin: false },
   { key: "matrice", label: "Matrice", href: "/matrice", admin: false },
   { key: "habilitations", label: "Habilitations", href: "/habilitations", admin: false },
@@ -28,6 +30,10 @@ export const MODULES: { key: string; label: string; href: string; admin: boolean
   // donner accès au dossier des personnes.
   { key: "visites", label: "Visites méd.", href: "/visites", admin: false },
   { key: "ordonnancement", label: "Ordonnancement", href: "/ordonnancement", admin: false },
+  // Objectif opérateurs (0103) : ligne de l’Ordonnancement saisie par la
+  // production (nombre d’opérateurs par service × jour × quart). Droit dédié,
+  // accordé à personne par défaut ; il s’ajoute à l’Ordonnancement en LECTURE.
+  { key: "objectif_operateurs", label: "Objectif opérateurs", href: "/ordonnancement", admin: false, menu: false },
   { key: "bilans", label: "Bilans", href: "/bilans", admin: false },
   { key: "journal", label: "Journal", href: "/journal", admin: false },
   { key: "affichage", label: "Affichage", href: "/affichage", admin: false },

@@ -49,6 +49,7 @@ export const TABLE_FR: Record<string, string> = {
   poste_competence_requise: "Habilitation exigée",
   agence_interim: "Agence d'intérim",
   semaine_type_profil: "Semaine type",
+  objectif_operateurs: "Objectif opérateurs",
   competence_niveau_libelle: "Niveaux de compétence",
   lot: "Opération groupée",
 };
@@ -61,6 +62,7 @@ const CHAMP_FR: Record<string, string> = {
   niveau_cible: "Niveau cible",
   jour: "Jour",
   quart_code: "Quart",
+  nombre: "Nombre",
   poste_id: "Poste",
   personne_id: "Personne",
   equipe_id: "Équipe",

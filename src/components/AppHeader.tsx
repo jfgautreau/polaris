@@ -57,6 +57,7 @@ export default async function AppHeader({
   // Seul Placement fait exception : c'est un ecran de saisie, sa page exige "write"
   // (cf. requireModule), afficher l'entree en lecture menerait a une redirection.
   const visible = (m: (typeof MODULES)[number]) =>
+    m.menu !== false &&
     !masques.has(m.key) &&
     (m.key === "placement" ? canWrite(perms, m.key) : canRead(perms, m.key));
 

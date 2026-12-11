@@ -446,7 +446,7 @@ export default async function PlanningPage({
   // lignes fermees comme ouvertes). `jour_quart` reste direct : 21 lignes au plus.
   // En « Suivre l'équipe », on lit les quarts des 3 semaines et on ne retient,
   // pour chaque jour, que les lignes du quart de SA semaine.
-  const [ouv, { data: jq }] = await Promise.all([
+  const [ouv, { data: jq }, { data: objD, error: eObj }] = await Promise.all([
     fetchAll<{ jour: string; ligne_id: string; ouverte: boolean; quart_code: string }>(() =>
       supabase
         .from("ouverture_quart")
@@ -462,7 +462,19 @@ export default async function PlanningPage({
       .in("quart_code", quartsDistincts)
       .in("jour", allIsos)
       .returns<{ jour: string; actif: boolean; quart_code: string }[]>(),
+    // Objectif opérateurs saisi par la production à l’Ordonnancement (0103) :
+    // 3 semaines × quarts affichés × services, bien moins de 1000 lignes.
+    supabase
+      .from("objectif_operateurs")
+      .select("atelier_id, jour, quart_code, nombre")
+      .in("quart_code", quartsDistincts)
+      .in("jour", allIsos)
+      .returns<{ atelier_id: string; jour: string; quart_code: string; nombre: number }[]>(),
   ]);
+  // Clé « service|jour », restreinte au quart affiché ce jour-là. Table absente
+  // (0103 pas encore jouée) = aucun objectif : le bilan garde le Référentiel.
+  const objectifOp: Record<string, number> = {};
+  if (!eObj) for (const r of objD ?? []) if (r.quart_code === quartDuJour(r.jour)) objectifOp[`${r.atelier_id}|${r.jour}`] = r.nombre;
   const ouvMap = new Map<string, boolean>();
   for (const r of ouv) if (r.quart_code === quartDuJour(r.jour)) ouvMap.set(`${r.jour}:${r.ligne_id}`, r.ouverte);
   const actMap = new Map<string, boolean>();
@@ -944,9 +956,10 @@ export default async function PlanningPage({
     )
     .map((p) => p.id);
 
-  const mapGroup = (q: string) => (g: { ligneNom: string; ligneId: string; atelierNom: string; postes: PosteRow[] }) => ({
+  const mapGroup = (q: string) => (g: { ligneNom: string; ligneId: string; atelierId: string | null; atelierNom: string; postes: PosteRow[] }) => ({
     ligneNom: g.ligneNom,
     ligneId: g.ligneId,
+    atelierId: g.atelierId,
     atelierNom: g.atelierNom,
     postes: g.postes.map((p) => ({
       id: p.id,
@@ -1194,6 +1207,7 @@ export default async function PlanningPage({
           allGroups={allGridGroups}
           openByIso={openByIso}
           openAllByIso={openAllByIso}
+          objectifOp={objectifOp}
           motifs={motifs.map((m) => ({ id: m.id, code: m.code_court, couleur: m.couleur, texte: texteSur(m.couleur, m.couleur_texte), libelle: m.libelle, formationPoste: m.formation_poste === true }))}
           postesFormation={postesFormation}
           formationMotifId={motifs.find((m) => m.libelle.toLowerCase().includes("formation"))?.id ?? null}

@@ -6,6 +6,7 @@ import { dowMon } from "@/lib/week";
 import { habValable } from "@/lib/habilitations";
 import { INTERIM_BG } from "@/lib/interim";
 import { CATEGORIES_POSTE, compteurCategories } from "@/lib/categories-poste";
+import { LIBELLE_SOURCE, objectifTotal } from "@/lib/objectif-operateurs";
 import ModaleDeplacable from "@/components/ModaleDeplacable";
 import { FillIcon } from "@/components/icons";
 import { confirmerPrefill, chargerSemaine } from "@/lib/prefill-semaine";
@@ -22,7 +23,10 @@ type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; 
 type Poste = { id: string; nom: string; niveauMin: number; effectif: number; categorie?: string };
 
 const CAT_BILANS: { key: string; label: string }[] = CATEGORIES_POSTE.map((c) => ({ key: c.key, label: c.pluriel }));
-type Group = { ligneNom: string; ligneId: string; atelierNom?: string; postes: Poste[] };
+// Rangs des lignes figées du bilan sous les catégories (poste au choix, alertes).
+const RANG_CHOIX = CAT_BILANS.length;
+const RANG_ALERTES = CAT_BILANS.length + 1;
+type Group = { ligneNom: string; ligneId: string; atelierId?: string | null; atelierNom?: string; postes: Poste[] };
 
 // ─── Appels réseau (niveau module) ────────────────────────────────────────────
 // Sortis du composant (2026-09-28) : le React Compiler ne sait pas encore traiter
@@ -649,6 +653,7 @@ export default function PlanningGrid({
   allGroups = [],
   openByIso = {},
   openAllByIso = {},
+  objectifOp = {},
   motifs = [],
   initial = {},
   matrice = {},
@@ -699,6 +704,9 @@ export default function PlanningGrid({
   openByIso?: Record<string, string[]>;
   // Ouverture des lignes de TOUS les ateliers (pour le panneau d'affectation).
   openAllByIso?: Record<string, string[]>;
+  // Objectif opérateurs saisi à l’Ordonnancement (0103), clé « service|jour »,
+  // pour le quart affiché ce jour. Absent = besoin du Référentiel.
+  objectifOp?: Record<string, number>;
   motifs?: Motif[];
   initial?: Record<string, string>;
   matrice?: Record<string, number>;
@@ -1117,17 +1125,28 @@ export default function PlanningGrid({
     // Besoin par categorie = effectifs requis des postes sur les lignes ouvertes ce jour.
     const openLines = new Set(openByIso[d.iso] ?? allLigneIds);
     const catRequis: Record<string, number> = compteurCategories();
-    for (const g of groups[d.wi] ?? [])
+    // Besoin du Référentiel en opérateurs, par service (repli de l’objectif).
+    const refOpService: Record<string, number> = {};
+    for (const g of groups[d.wi] ?? []) {
+      const aid = g.atelierId ?? "";
+      if (!(aid in refOpService)) refOpService[aid] = 0;
       if (openLines.has(g.ligneId))
         for (const p of g.postes) {
           const c = p.categorie ?? "operateur";
           if (c in catRequis) catRequis[c] += p.effectif ?? 0;
+          if (c === "operateur") refOpService[aid] += p.effectif ?? 0;
         }
+    }
+    // Opérateurs : objectif saisi par la production pour chaque service affiché,
+    // à défaut le Référentiel ; plusieurs services = somme.
+    const objOp = objectifTotal(Object.keys(refOpService), (aid) => objectifOp[`${aid}|${d.iso}`], (aid) => refOpService[aid] ?? 0);
+    catRequis.operateur = objOp.valeur;
+    const sourceOp = objOp.source;
     // Poste au choix : présents (comptés plus haut) / effectif requis du poste sur
     // le quart du jour, si sa ligne est ouverte.
     const choixPresent = bilanPoste ? counts[bilanPoste] ?? 0 : 0;
     const choixRequis = bilanPoste && openLines.has(posteLigne[bilanPoste] ?? "") ? effectif[`${d.quart}:${bilanPoste}`] ?? 0 : 0;
-    return { counts, present, alerts, coupures, overCount, catPresent, catRequis, choixPresent, choixRequis };
+    return { counts, present, alerts, coupures, overCount, catPresent, catRequis, sourceOp, choixPresent, choixRequis };
   });
 
 
@@ -1787,10 +1806,10 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                     <td
                       key={d.iso}
                       style={{ ...indCellStyle(rowIdx, bg), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: manque ? "#7f1d1d" : "var(--text)", ...sep(d) }}
-                      title={`${cat.label} : ${pres} présents / ${req} requis`}
+                      title={cat.key === "operateur" ? `${cat.label} : ${pres} présents / ${req} — ${LIBELLE_SOURCE[perDay[i].sourceOp]}` : `${cat.label} : ${pres} présents / ${req} requis`}
                     >
                       {pres}
-                      <span style={{ fontWeight: 400, fontSize: 11, opacity: 0.7 }}>/{req}</span>
+                      <span style={{ fontWeight: cat.key === "operateur" && perDay[i].sourceOp !== "referentiel" ? 700 : 400, fontSize: 11, opacity: 0.7 }}>/{req}</span>
                     </td>
                   );
                 })}
@@ -1800,7 +1819,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
 
           {/* Poste au choix (menu déroulant), même lecture que les catégories. */}
           <tr>
-            <td style={{ ...indLeftStyle(3, "#f8fafc"), whiteSpace: "nowrap", fontWeight: 400, padding: "0 4px" }}>
+            <td style={{ ...indLeftStyle(RANG_CHOIX, "#f8fafc"), whiteSpace: "nowrap", fontWeight: 400, padding: "0 4px" }}>
               <select
                 id="bilan-poste"
                 value={posteLigne[bilanPoste] !== undefined ? bilanPoste : ""}
@@ -1828,7 +1847,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
               return (
                 <td
                   key={d.iso}
-                  style={{ ...indCellStyle(3, bg), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: manque ? "#7f1d1d" : "var(--text)", ...sep(d) }}
+                  style={{ ...indCellStyle(RANG_CHOIX, bg), textAlign: "center", fontWeight: 700, padding: "1px 4px", color: manque ? "#7f1d1d" : "var(--text)", ...sep(d) }}
                   title={actif ? `${posteLabel[bilanPoste]} : ${pres} présents / ${req} requis` : "Choisissez un poste dans la liste"}
                 >
                   {actif ? (
@@ -1846,7 +1865,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
 
           {/* Ligne d'alertes : puces cliquables (hors-competence / sur-effectif) */}
           <tr>
-            <td style={indLeftStyle(4, "#f8fafc")}>Alertes</td>
+            <td style={indLeftStyle(RANG_ALERTES, "#f8fafc")}>Alertes</td>
             {days.map((d, i) => {
               const hc = perDay[i].alerts;
               const ov = perDay[i].overCount;
@@ -1855,7 +1874,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
               const hcOn = highlight?.iso === d.iso && highlight.type === "hc";
               const ovOn = highlight?.iso === d.iso && highlight.type === "over";
               return (
-                <td key={d.iso} style={{ ...indCellStyle(4, isToday(d) ? "#eef2ff" : "#f8fafc"), textAlign: "center", padding: "2px 2px", ...sep(d) }}>
+                <td key={d.iso} style={{ ...indCellStyle(RANG_ALERTES, isToday(d) ? "#eef2ff" : "#f8fafc"), textAlign: "center", padding: "2px 2px", ...sep(d) }}>
                   {hc > 0 && (
                     <button
                       type="button"

@@ -37,6 +37,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
    Pour de la *donnée* seulement, un script Node lisant `SUPABASE_SERVICE_ROLE_KEY` de
    `.env.local` est acceptable (simulation d'abord, écriture après accord).
    Projet Supabase : ref `stcxlsmmnplxpirrnefm`, eu-west-3.
+   **Écrites, à exécuter** (2026-12-11) : `0102` (`categorie_peripherique`, CHECK de `poste.categorie` à 4 valeurs) et `0103` (`objectif_operateurs`, table nouvelle) — code tolérant tant que 0103 manque (aucun objectif).
    Dernière migration appliquée : `0101` (`motif_visible_agences`, 2026-12-11 : `motif_absence.visible_agences`, reprise = motifs démasqués) ; avant elle `0100` (`formation_poste`, 2026-12-10 : `motif_absence.formation_poste`, `horaire_exception.poste_id` — « Formation atelier ») ; avant elle `0099` (`motif_couleur_texte`, 2026-11-27 : `motif_absence.couleur_texte`, NULL = automatique) ; avant elle `0098` (`motif_masque_affichage`, 2026-11-27 : `motif_absence.masque_affichage`, défaut true) ; avant elle `0097` (`gpec`, 2026-11-25 : trois tables nouvelles `gpec_*`, aucune table existante modifiée) ; avant elle `0096` (`accueil_nouveaux`, 2026-11-23) ; avant elle `0095`
    (`site_nom_application`, 2026-11-10) et `0094`
    (`placement_mise_en_page`, 2026-11-05) et `0093`
@@ -105,6 +106,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
   de comptes se lit en service_role bornée au site, après la garde du module.
 - Les écrans de réglage s'ouvrent en **lecture** (`<LectureSeule>` = `fieldset disabled`) ;
   seul Placement exige `write`.
+- **Droit `objectif_operateurs`** (2026-12-11, `menu: false`, personne par défaut) : seule la ligne « Objectif opérateurs » de l’Ordonnancement ; rôle de la production = `ordonnancement: read` + ce droit en écriture.
 - **Droits ajoutés le 2026-11-05** : `placement_pdf` (écran Mise en page PDF, à personne par défaut) ;
   sous-droits `habfam:<famille>` (module de `role_permission`, niveau `none` = refus d'actualiser cette
   famille d'habilitations, cf. Habilitations) — hors `MODULE_KEYS`, ignorés par `getPermissions`, lus par
@@ -189,7 +191,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
   (`src/lib/historique-formation.ts`, route `/api/habilitations-param/historique`). Rouge < 30 j · orange 30-90 j · vert > 90 j.
   Exigences d'un poste : `poste_competence_requise` ; placer sans elles demande
   confirmation (forçage tracé `placement.forcage_*`), le rouge est recalculé à l'affichage.
-- **Poste** : `categorie` ∈ manager/conducteur/operateur (source des bilans ;
+- **Poste** : `categorie` ∈ manager/conducteur/peripherique/operateur (0102 ; liste, libellés et couleurs : `src/lib/categories-poste.ts`, jamais en dur ; source des bilans ;
   `est_conducteur` déprécié, jamais lu) ; `remplacable=false` = **PTNR** (un seul titulaire
   par conception : exclu des fragilités, isolé dans les rapports, sans effet sur le
   planning) ; `imprimable=false` = masqué des PDF de placement seulement ;
@@ -461,6 +463,10 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   dérivée) ; une ligne ne tournant sur aucun quart posté n'apparaît qu'en Journée.
   `weekDays()` ne pose pas `firstOfWeek` : la page le remet. Semaine type = même trame sur
   7 jours.
+  **Objectif opérateurs** (0103, spec `tasks/objectif-operateurs.md`) : ligne sous chaque service, nombre par jour × quart
+  tournant (`/api/ordonnancement/objectif`, saisie en quittant la case, refusée si le quart est inactif) ; vide = besoin du
+  Référentiel (postes `operateur` des lignes ouvertes). Le bilan du Planning compte les placés sur un poste `operateur`
+  contre la somme des objectifs des services affichés (`objectifTotal`, `src/lib/objectif-operateurs.ts`).
 - **Personnel** (`src/app/personnel/`) : édition inline (casse normalisée par `noms.ts`),
   Contrat et Statut = résultantes ouvrant `CycleDeVieModal` ; fiche incomplète = aucun
   contrat ou agence manquante ; **reflets du contrat** (`type_contrat`, agence, dates) recalculés

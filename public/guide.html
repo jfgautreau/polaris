@@ -1334,6 +1334,27 @@
             les bilans.</li>
         </ul>
 
+        <h3>Objectif opérateurs</h3>
+        <p>
+          Sous le nom de chaque service, une ligne <strong>Objectif opérateurs</strong> donne, par jour et par quart, le
+          nombre d'opérateurs voulus. « Opérateurs » = les postes de catégorie <em>Opérateur</em> du Référentiel
+          (opérateurs de ligne et CDT) ; conducteurs, managers et périphériques n'y entrent pas.
+        </p>
+        <ul>
+          <li><strong>Case vide</strong> : le nombre affiché en gris est le besoin calculé depuis le Référentiel (effectif des
+            postes opérateurs des lignes ouvertes). Il suit les lignes cochées.</li>
+          <li><strong>Nombre saisi</strong> (en gras, fond jaune) : il remplace ce calcul. Il s'enregistre en quittant la case
+            (ou Entrée) ; Échap annule la frappe ; vider la case revient au Référentiel.</li>
+          <li>La saisie n'est possible que si le quart est activé ce jour-là.</li>
+          <li>Droit dédié <span class="role">objectif_operateurs</span>, accordé à personne par défaut. Pour la production :
+            l'Ordonnancement en lecture et ce droit en écriture — elle saisit l'objectif sans pouvoir ouvrir ou fermer
+            les lignes.</li>
+          <li>Au <strong>Planning</strong>, la ligne <strong>Opérateurs</strong> du bilan compte les personnes placées sur un poste
+            opérateur contre cet objectif (somme des services affichés) ; « /12 » en gras = objectif saisi par la production.
+            Un opérateur du CDT déplacé sur un poste opérateur de ligne reste compté ; sur un poste conducteur ou
+            périphérique, il ne l'est plus.</li>
+        </ul>
+
         <h3>La semaine type</h3>
         <p>
           La semaine type est le gabarit habituel (quels quarts, quelles lignes, quels jours). L'écran
