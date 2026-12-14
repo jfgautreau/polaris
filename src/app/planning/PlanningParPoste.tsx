@@ -456,7 +456,8 @@ export default function PlanningParPoste({
     if (isPoste(v) && v && !estAttente(v)) return `déjà sur ${nomPoste(v)}`;
     const occ = rangees.get(posteId)?.[ri]?.jours[d];
     if (occ && occ !== pid) return `place tenue par ${court(occ)}`;
-    if (habManquantes(pid, posteId).length) return "habilitation manquante";
+    // Habilitation manquante : ne bloque pas (2026-12-14), le serveur répond 428 et
+    // changerPlage demande « Placer quand même » (forçage tracé).
     return null;
   };
   // Premier jour bloqué de [nd, nfin] hors de la barre actuelle [d0, fin], avec sa raison.
@@ -472,8 +473,10 @@ export default function PlanningParPoste({
   // Change la plage d'une barre [d0, fin] -> [nd, nfin] (même semaine) : écrit
   // d'abord les jours gagnés, puis retire les jours perdus. Étirer : un refus du
   // serveur (coupure de 11 h…) arrête la barre avant ce jour. Déplacer : un refus
-  // annule les jours déjà écrits, la barre reste où elle était.
-  async function changerPlage(pid: string, posteId: string, ri: number, d0: number, fin: number, nd: number, nfin: number, deplacer: boolean, note: string | null) {
+  // annule les jours déjà écrits, la barre reste où elle était. Habilitation ou
+  // alerte RH à confirmer (428) : les jours écrits sont annulés, la confirmation
+  // « Placer quand même » relance la même opération en forçant.
+  async function changerPlage(pid: string, posteId: string, ri: number, d0: number, fin: number, nd: number, nfin: number, deplacer: boolean, note: string | null, forcer = false) {
     const numero = rangees.get(posteId)?.[ri]?.numero ?? null;
     const ajouts: number[] = [];
     for (let d = nd; d <= nfin; d += 1) if (d < d0 || d > fin) ajouts.push(d);
@@ -497,9 +500,32 @@ export default function PlanningParPoste({
         numero,
         proteger: true,
         lot,
+        ...(forcer ? { forcer: true } : {}),
       });
+      if (!r.ok && r.statut === 428 && r.refus && !forcer) {
+        const aConfirmer = r.refus;
+        for (const f of faits) {
+          const rr = await envoyerRetrait(pid, posteId, days[f].iso);
+          if (rr.ok) appliquerRetrait(pid, days[f].iso);
+        }
+        setOccupe(false);
+        setConfirm({
+          titre: "Confirmer le placement",
+          lignes: [
+            ...(aConfirmer.manquantes.length ? [`${court(pid)} n'a pas d'habilitation valide : ${aConfirmer.manquantes.join(", ")}. Le placement forcé sera tracé.`] : []),
+            ...aConfirmer.alertes,
+          ],
+          bouton: "Placer quand même",
+          alerte: true,
+          action: () => {
+            setConfirm(null);
+            void changerPlage(pid, posteId, ri, d0, fin, nd, nfin, deplacer, note, true);
+          },
+        });
+        return;
+      }
       if (!r.ok) {
-        refus = `${jourTxt(d)} : ${r.statut === 428 ? "à confirmer (habilitation ou RH) — placez ce jour par le clic sur la case" : texteRefus(r, nom)}`;
+        refus = `${jourTxt(d)} : ${texteRefus(r, nom)}`;
         break;
       }
       appliquerPlace(pid, posteId, days[d].iso, numero);
@@ -1011,11 +1037,6 @@ export default function PlanningParPoste({
                                     </span>
                                     <span className={s.effectif}>(effectif {po.effectif})</span>
                                   </div>
-                                  {po.titulaires.length > 0 && (
-                                    <div className={s.posteMeta}>
-                                      <span title="Titulaire(s) du poste">tit. {po.titulaires.map((t) => court(t)).join(", ")}</span>
-                                    </div>
-                                  )}
                                 </td>
                               )}
                               {cellules(po, l.ligneId, ri, r, premiereVide)}

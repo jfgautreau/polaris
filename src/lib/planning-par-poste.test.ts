@@ -36,10 +36,16 @@ describe("attribuerRangees", () => {
     expect(r.map((x) => x.jours[0])).toEqual(["A", "B", "C"]);
   });
 
-  it("remonte un surnombre sur une place requise restée vide", () => {
-    const r = attribuerRangees({ effectif: 1, numeros: [], attente: false }, [[o("A"), o("B")], [o("B")]], 2);
-    expect(jours(r[0])).toEqual(["A", "B"]);
-    expect(jours(r[1])).toEqual(["B", null]);
+  it("garde un surnombre sur sa rangée même si une place requise se libère (une seule barre)", () => {
+    const r = attribuerRangees({ effectif: 1, numeros: [], attente: false }, [[o("A"), o("B")], [o("B")], [o("A"), o("B")]], 3);
+    expect(jours(r[0])).toEqual(["A", null, "A"]);
+    expect(jours(r[1])).toEqual(["B", "B", "B"]);
+  });
+
+  it("une nouvelle personne prend la place requise libre", () => {
+    const r = attribuerRangees({ effectif: 1, numeros: [], attente: false }, [[o("A"), o("B")], [o("B"), o("C")]], 2);
+    expect(jours(r[0])).toEqual(["A", "C"]);
+    expect(jours(r[1])).toEqual(["B", "B"]);
   });
 
   it("zone d'attente : aucune place requise, une rangée par personne", () => {

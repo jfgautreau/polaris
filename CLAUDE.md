@@ -430,10 +430,11 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   `»` sur case vide = vider la suite sauf absences / TP ; `»` du jour en en-tête = membres affichés de l'équipe choisie, masqué en AUTO / Toutes), glisser-déposer, croix de survol. Le bouton de pré-remplissage recharge la vue.
   Bascule **Par nom / Par poste** (`?par=poste`, `PlanningParPoste.tsx`, règles pures
   `src/lib/planning-par-poste.ts`, spec `tasks/planning-par-poste.md`) : une rangée par place
-  (attribution stable : n° de rotation > continuité > 1re place libre > surnombre), un seul quart,
+  (attribution stable : n° de rotation > continuité, surnombre compris — une seule barre, 2026-12-14 > 1re place libre > surnombre), un seul quart,
   saisie au clic (candidats triés, Remplacer / Retirer) ; barres (2026-12-11) : poignées aux deux bouts = durée, milieu glissé =
   déplacement, menu ◀ / ▶ / « déplacer vers » ; un jour occupé BLOQUE (la barre s'arrête avant, `bloqueur`), un refus serveur
-  annule un déplacement (`changerPlage`) ; effectif au bout du nom, habilitations en bulle au survol ; postes
+  annule un déplacement (`changerPlage`) ; habilitation manquante = 428 → « Placer quand même » relance en forçant ;
+  plus de titulaires sous le nom du poste (2026-12-14) ; effectif au bout du nom, habilitations en bulle au survol ; postes
   `zone_attente` (0077) repliés « N à répartir ». Ces postes « en attente » sont **hors
   matrice** : absents de la Matrice (colonnes, « sans compétence », Conducteurs), de son
   bilan, du Cockpit, de Polyvalence & compétences et d'Assez de compétences ? (pas de la
