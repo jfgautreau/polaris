@@ -186,6 +186,7 @@ export default async function PlanningPage({
     rotRefs,
     typesAgence,
     { data: tcD, error: tcErr },
+    { data: initD, error: initErr },
   ] = await Promise.all([
     getEquipesC() as Promise<Equipe[]>,
     getLignesPostesC(),
@@ -215,7 +216,16 @@ export default async function PlanningPage({
       .select("semaine_lundi")
       .in("semaine_lundi", weekMondays.map((wm) => isoDate(wm)))
       .returns<{ semaine_lundi: string }[]>(),
+    // Semaines déjà initialisées (« TP + pré-affectation », 0104) : bouton verrouillé.
+    // Lecture à part : colonne absente (0104 pas jouée) = aucune, sans toucher au TP.
+    supabase
+      .from("tp_charge")
+      .select("semaine_lundi, prefill_le")
+      .in("semaine_lundi", weekMondays.map((wm) => isoDate(wm)))
+      .not("prefill_le", "is", null)
+      .returns<{ semaine_lundi: string; prefill_le: string | null }[]>(),
   ]);
+  const semainesInitialisees = new Set(initErr ? [] : (initD ?? []).map((r) => r.semaine_lundi));
   // Validité datée (0071) évaluée à AUJOURD'HUI : une ligne / un poste dont la
   // fermeture est atteinte (ou l'ouverture pas encore) disparaît des écrans.
   const todayIsoRef = isoDate(new Date());
@@ -598,7 +608,7 @@ export default async function PlanningPage({
   // `quart` (libellé + couleur) : bande colorée au-dessus de chaque semaine. En
   // « Suivre l'équipe », chaque semaine a le sien ; en « Suivre le quart », c'est le
   // même sur les trois (demande du 2026-10-09 : le rappeler au-dessus des semaines).
-  const weekBlocks: { num: number; span: number; year: number; isCurrent: boolean; monday: string; quart?: { libelle: string; couleur: string | null } }[] = [];
+  const weekBlocks: { num: number; span: number; year: number; isCurrent: boolean; monday: string; initialisee: boolean; quart?: { libelle: string; couleur: string | null } }[] = [];
   for (let wi = 0; wi < 3; wi++) {
     const span = visible.filter((d) => d.wi === wi).length;
     const qw = quarts.find((x) => x.code === quartsSemaine[wi]);
@@ -609,6 +619,7 @@ export default async function PlanningPage({
         span,
         isCurrent: isoDate(weekMondays[wi]) === todayMondayIso,
         monday: isoDate(weekMondays[wi]),
+        initialisee: semainesInitialisees.has(isoDate(weekMondays[wi])),
         ...(qw ? { quart: { libelle: qw.libelle, couleur: qw.couleur ?? null } } : {}),
       });
   }

@@ -82,6 +82,25 @@ async function traiterPOST(req: NextRequest) {
   const mondays = [...new Set(brutes.filter((x): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)))];
   if (!mondays.length) return NextResponse.json({ ok: true, crees: 0 });
 
+  // Une seule initialisation par semaine (0104, 2026-12-14) : relancer replaçait
+  // les titulaires laissés volontairement vides. Le mode jour (Placement) n'est
+  // pas concerné. Colonne absente (0104 pas encore jouée) : pas de verrou.
+  if (!jourSeul) {
+    const { data: dejaD, error: dejaErr } = await supabase
+      .from("tp_charge")
+      .select("semaine_lundi, prefill_le")
+      .eq("site_id", siteId)
+      .in("semaine_lundi", mondays)
+      .returns<{ semaine_lundi: string; prefill_le: string | null }[]>();
+    const deja = dejaErr ? [] : (dejaD ?? []).filter((r) => r.prefill_le);
+    if (deja.length) {
+      return NextResponse.json(
+        { error: "Semaine déjà initialisée : elle ne peut l'être qu'une fois. Placez à la main les personnes restantes.", dejaInitialisee: deja.map((r) => r.semaine_lundi) },
+        { status: 409 },
+      );
+    }
+  }
+
   const quarts = await getQuartsC();
   const quartDefaut = quartParDefaut(quarts);
   const codeJournee = quartJournee(quarts);
@@ -596,6 +615,18 @@ async function traiterPOST(req: NextRequest) {
   const cacheAbsent = mErr && /schema cache|does not exist|42P01|PGRST205/i.test(mErr.message);
   if (mErr && !cacheAbsent) {
     return NextResponse.json({ error: `marqueur tp_charge: ${mErr.message}` }, { status: 403 });
+  }
+  // Semaine initialisée (0104) : verrouille un nouveau lancement. Mode jour exclu.
+  // Colonne absente (0104 pas encore jouée) : ignoré, comme le verrou plus haut.
+  if (!jourSeul && !mErr) {
+    const { error: pErr } = await supabase
+      .from("tp_charge")
+      .update({ prefill_le: new Date().toISOString() })
+      .eq("site_id", siteId)
+      .in("semaine_lundi", mondays);
+    if (pErr && !/prefill_le|schema cache|PGRST204|42703/i.test(pErr.message)) {
+      return NextResponse.json({ error: `marqueur d'initialisation : ${pErr.message}` }, { status: 403 });
+    }
   }
 
   return NextResponse.json({

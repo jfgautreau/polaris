@@ -19,7 +19,7 @@ import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type Defaut
 // le même partout en « Suivre le quart », celui de l'équipe en « Suivre l'équipe ».
 type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; closed?: boolean; wi: number; quart: string };
 // `quart` : pastille de la semaine, posée seulement en « Suivre l'équipe ».
-type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; monday: string; quart?: { libelle: string; couleur: string | null } };
+type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; monday: string; initialisee?: boolean; quart?: { libelle: string; couleur: string | null } };
 type Poste = { id: string; nom: string; niveauMin: number; effectif: number; categorie?: string };
 
 const CAT_BILANS: { key: string; label: string }[] = CATEGORIES_POSTE.map((c) => ({ key: c.key, label: c.pluriel }));
@@ -1750,7 +1750,16 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: w.isCurrent ? 700 : undefined }}>
                   {w.year} · Semaine {w.num}
                   {w.isCurrent && <span className="muted" style={{ fontWeight: 400 }}>(en cours)</span>}
-                  {canPrefill && (
+                  {canPrefill && w.initialisee && (
+                    <span
+                      className="muted"
+                      title="Semaine déjà initialisée (TP + pré-affectation) : elle ne peut l'être qu'une fois. Placez à la main les personnes restantes."
+                      style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 8px", fontSize: 12, fontWeight: 600, lineHeight: 1.2, border: "1px dashed var(--border)", borderRadius: 6, background: "#f1f5f9", cursor: "default" }}
+                    >
+                      <FillIcon size={14} /> Semaine initialisée
+                    </span>
+                  )}
+                  {canPrefill && !w.initialisee && (
                     <button
                       type="button"
                       onClick={() => prefillWeek(w.monday, `S${w.num}`)}

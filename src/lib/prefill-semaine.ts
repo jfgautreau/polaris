@@ -60,7 +60,7 @@ async function envoyerPrefill(corps: Record<string, unknown>): Promise<{ reseau:
 /** Question posée avant de charger la semaine `label` (« S49 »). */
 export function confirmerPrefill(label: string): boolean {
   return window.confirm(
-    `Charger la semaine ${label} ?\n\n1. Temps partiel : les jours de TP sont posés (déplaçables ensuite au glisser-déposer).\n2. Postes fixes : chaque personne à poste fixe est placée sur son poste, au quart de son équipe, sur une place numérotée (son dernier numéro s'il est libre).\n\nLes cases déjà remplies (absence, autre poste) ne sont jamais écrasées.`,
+    `Charger la semaine ${label} ?\n\n1. Temps partiel : les jours de TP sont posés (déplaçables ensuite au glisser-déposer).\n2. Postes fixes : chaque personne à poste fixe est placée sur son poste, au quart de son équipe, sur une place numérotée (son dernier numéro s'il est libre).\n\nLes cases déjà remplies (absence, autre poste) ne sont jamais écrasées.\n\n⚠ Une semaine ne s'initialise qu'UNE fois : ensuite, les personnes laissées vides se placent à la main.`,
   );
 }
 
