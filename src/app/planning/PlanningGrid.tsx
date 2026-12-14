@@ -13,6 +13,7 @@ import { confirmerPrefill, chargerSemaine } from "@/lib/prefill-semaine";
 import { texteSurCouleur } from "./QuartBandeau";
 import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type CaseCible } from "@/lib/planning-recopie";
 import { postesProposes, type OptionPosteFormation } from "@/lib/formation-poste";
+import { finSuggeree } from "@/lib/pendule-fin";
 import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
@@ -120,7 +121,8 @@ const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 //   - les données de référence (matrice, habilitations, TP…) sont regroupées dans
 //     `ctx`, et les gestionnaires dans `actions` : deux objets d'identité stable.
 // `poste` : poste de la formation (0100), "" = aucun ; seulement pour un motif « Formation sur poste ».
-type Brouillon = { debut: string; fin: string; motif: string; poste: string };
+// `finTouchee` : la Fin a été modifiée à la main dans la fenêtre ; elle ne suit plus le Début (cf. finSuggeree).
+type Brouillon = { debut: string; fin: string; motif: string; poste: string; finTouchee: boolean };
 type Exception = { debut: string; fin: string; motif: string; poste?: string };
 type ContexteGrille = {
   matrice: Record<string, number>;
@@ -218,7 +220,7 @@ const valueTitre = (ctx: ContexteGrille, v: string) =>
   : v === "TP" ? "Temps partiel"
   : v.startsWith("m:") ? (ctx.motifs.find((mo) => `m:${mo.id}` === v)?.libelle ?? "")
   : (ctx.posteTitreAll[v] ?? "");
-const BROUILLON_VIDE: Brouillon = { debut: "", fin: "", motif: "", poste: "" };
+const BROUILLON_VIDE: Brouillon = { debut: "", fin: "", motif: "", poste: "", finTouchee: false };
 // Horaire saisi dans la pendule rouverte après un refus de coupure.
 type HoraireSaisi = { debut: string; fin: string };
 // Refus de coupure en attente : case visée (saisie) ou déplacement (glisser-déposer).
@@ -232,9 +234,21 @@ type AskCoupure = {
   message: string;
   debut: string;
   fin: string;
+  /** Horaire proposé à l'ouverture : sa durée sert à pré-saisir la Fin (finSuggeree). */
+  refDebut: string;
+  refFin: string;
+  /** Fin modifiée à la main : elle ne suit plus le Début. */
+  finTouchee: boolean;
   /** Nouveau refus du serveur sur l'horaire saisi. */
   erreur: string;
 };
+
+// Patch du Début saisi (pendule, fenêtre de coupure) : la Fin suit avec la durée
+// de la référence, tant qu'elle n'a pas été modifiée à la main.
+function patchDebut(debut: string, finTouchee: boolean, refDebut: string | null | undefined, refFin: string | null | undefined): { debut: string; fin?: string } {
+  const fin = finTouchee ? null : finSuggeree(debut, refDebut, refFin);
+  return fin ? { debut, fin } : { debut };
+}
 
 // Verdict de l'horaire saisi dans la pendule de la coupure (calcul pur, hors
 // composant) : complet, et 11 h de repos avec la veille et le lendemain.
@@ -589,11 +603,11 @@ const LignePlanning = memo(function LignePlanning({
                       <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
                         <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: "var(--muted)" }}>
                           Début
-                          <input type="time" value={brouillon.debut} onChange={(ev) => actions.majBrouillon({ debut: ev.target.value })} style={{ fontSize: 12, padding: "2px 3px", width: "100%" }} />
+                          <input type="time" value={brouillon.debut} onChange={(ev) => actions.majBrouillon(patchDebut(ev.target.value, brouillon.finTouchee, std?.debut, std?.fin))} style={{ fontSize: 12, padding: "2px 3px", width: "100%" }} />
                         </label>
                         <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 10, color: "var(--muted)" }}>
                           Fin
-                          <input type="time" value={brouillon.fin} onChange={(ev) => actions.majBrouillon({ fin: ev.target.value })} style={{ fontSize: 12, padding: "2px 3px", width: "100%" }} />
+                          <input type="time" value={brouillon.fin} onChange={(ev) => actions.majBrouillon({ fin: ev.target.value, finTouchee: true })} style={{ fontSize: 12, padding: "2px 3px", width: "100%" }} />
                         </label>
                       </div>
                       <input
@@ -899,7 +913,7 @@ export default function PlanningGrid({
   const [draft, setDraft] = useState<Brouillon>(BROUILLON_VIDE);
   function openExc(pid: string, iso: string) {
     const e: Exception = exc[excKey(pid, iso)] ?? { debut: "", fin: "", motif: "" };
-    setDraft({ debut: e.debut, fin: e.fin, motif: e.motif, poste: e.poste ?? "" });
+    setDraft({ debut: e.debut, fin: e.fin, motif: e.motif, poste: e.poste ?? "", finTouchee: false });
     setExcAt(excKey(pid, iso));
   }
   // Bandeau de compte rendu (recopie, refus expliqués). Déclaré avant ses
@@ -1168,12 +1182,17 @@ export default function PlanningGrid({
   // l'horaire saisi ne convient toujours pas.
   function ouvrirCoupure(o: { pid: string; iso: string; eq: string | null; value: string; depuis: { pid: string; iso: string } | null }, detail: DetailCoupure, message: string, horaire?: HoraireSaisi) {
     const p = detail.periode;
+    const refDebut = p ? hmDe(p.debut) : "";
+    const refFin = p ? hmDe(p.fin) : "";
     setAskCoupure({
       ...o,
       detail,
       message,
-      debut: horaire ? horaire.debut : p ? hmDe(p.debut) : "",
-      fin: horaire ? horaire.fin : p ? hmDe(p.fin) : "",
+      debut: horaire ? horaire.debut : refDebut,
+      fin: horaire ? horaire.fin : refFin,
+      refDebut,
+      refFin,
+      finTouchee: false,
       erreur: horaire ? message : "",
     });
   }
@@ -1635,7 +1654,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       ? askCoupure.detail.defauts.map((d) => phraseCoupure(nomCoupure, periodeRefusee, d, askCoupure.detail.voisins))
       : [askCoupure.message];
   const verdictCoupure = verdictHoraireCoupure(askCoupure, nomCoupure);
-  const majCoupure = (patch: Partial<HoraireSaisi>) => setAskCoupure((a) => (a ? { ...a, ...patch, erreur: "" } : a));
+  const majCoupure = (patch: Partial<HoraireSaisi> & { finTouchee?: boolean }) => setAskCoupure((a) => (a ? { ...a, ...patch, erreur: "" } : a));
   async function validerCoupure() {
     const a = askCoupure;
     if (!a || !verdictHoraireCoupure(a, nomCoupure).ok) return;
@@ -2111,11 +2130,11 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
           <div style={{ display: "flex", gap: 10, marginBottom: 8 }}>
             <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "var(--muted)" }}>
               Début
-              <input type="time" value={askCoupure.debut} onChange={(ev) => majCoupure({ debut: ev.target.value })} style={{ fontSize: 14, padding: "4px 6px" }} />
+              <input type="time" value={askCoupure.debut} onChange={(ev) => majCoupure(patchDebut(ev.target.value, askCoupure.finTouchee, askCoupure.refDebut, askCoupure.refFin))} style={{ fontSize: 14, padding: "4px 6px" }} />
             </label>
             <label style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "var(--muted)" }}>
               Fin
-              <input type="time" value={askCoupure.fin} onChange={(ev) => majCoupure({ fin: ev.target.value })} style={{ fontSize: 14, padding: "4px 6px" }} />
+              <input type="time" value={askCoupure.fin} onChange={(ev) => majCoupure({ fin: ev.target.value, finTouchee: true })} style={{ fontSize: 14, padding: "4px 6px" }} />
             </label>
           </div>
           <p style={{ margin: "0 0 10px", fontSize: 13, fontWeight: 600, color: verdictCoupure.ok ? "var(--ok)" : "#b91c1c" }}>

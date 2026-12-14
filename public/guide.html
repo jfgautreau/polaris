@@ -1453,7 +1453,9 @@
             Un dépôt n'écrase jamais rien : une case occupée refuse le dépôt. Pour déplacer un <strong>TP</strong> posé par l'initialisation
             de la semaine (la semaine est alors pleine) : videz d'abord le jour visé, glissez-y le TP, puis reposez le poste sur le jour libéré.</li>
           <li><strong>La pendule 🕐</strong> d'une case affectée ouvre l'horaire spécifique du jour (début, fin, commentaire),
-            avec l'horaire par défaut en rappel. Sa flèche » recopie l'horaire sur les mêmes jours que la recopie
+            avec l'horaire par défaut en rappel. Saisir le <strong>début</strong> remplit la <strong>fin</strong> en gardant la durée de
+            l'horaire par défaut (défaut 05:00-13:00, début 06:00 → fin 14:00) ; la fin reste modifiable, et une fois
+            corrigée à la main elle ne suit plus le début. Sans horaire par défaut, la fin se saisit à la main. Sa flèche » recopie l'horaire sur les mêmes jours que la recopie
             de la case.</li>
           <li><strong>Formation sur poste</strong> : pour un motif coché « Formation sur poste » dans Param. RH (par exemple
             « Formation atelier »), la pendule s'ouvre au choix du motif et propose en plus le <strong>poste de la
@@ -1470,7 +1472,7 @@
           « Paul finit à 21:00 mardi, ne peut pas commencer à 05:00 mercredi : 8 h de repos au lieu de 11 h ».
         </p>
         <ul>
-          <li>La fenêtre propose l'<strong>horaire</strong> de la journée (début, fin), prérempli : modifiez-le.</li>
+          <li>La fenêtre propose l'<strong>horaire</strong> de la journée (début, fin), prérempli : modifiez-le (changer le début décale la fin de la même durée, tant qu'on n'a pas touché la fin).</li>
           <li><strong>Enregistrer l'horaire et affecter</strong> ne devient cliquable que lorsque les 11 h sont respectées ;
             l'horaire est alors enregistré (comme à la pendule) et l'affectation posée.</li>
           <li><strong>Annuler</strong> : rien n'est écrit.</li>
