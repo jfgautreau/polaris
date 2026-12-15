@@ -10,7 +10,8 @@ import { getSeuilCompetentC, getAteliersC, getQuartsC, getEquipesC } from "@/lib
 import { RAPPORTS_BILAN } from "@/lib/bilans-rapports";
 import { fetchAll } from "@/lib/fetch-all";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
-import { isoDate, addDays, monthDays, monthLabel } from "@/lib/week";
+import { isoDate, addDays, monthDays, monthLabel, mondayOf, isoWeekNumber } from "@/lib/week";
+import { departsDeLaSemaine, type ContratFin, type DepartSemaine } from "@/lib/fins-contrat";
 
 type Personne = {
   id: string;
@@ -25,6 +26,8 @@ type Personne = {
 type LigneRow = { id: string; nom: string; poste: { id: string; nom: string; actif: boolean; remplacable: boolean; zone_attente: boolean }[] };
 type Mat = { personne_id: string; poste_id: string };
 
+// Semaine passée : départs acquis, en gris (la semaine en cours reste en rouge).
+const GRIS = { background: "#e2e8f0", color: "#334155" };
 const fmtDate = (d: string | null) => (d ? d.split("-").reverse().join("/") : "—");
 
 export default async function CockpitPage({
@@ -63,11 +66,17 @@ export default async function CockpitPage({
   const in30Iso = isoDate(addDays(today, 30));
   const in60Iso = isoDate(addDays(today, 60));
   const monthIsos = monthDays(today.getFullYear(), today.getMonth()).map((d) => d.iso);
+  // Semaines des fins de contrat : passée (S-1) et en cours (S).
+  const lundiS = mondayOf(today);
+  const semaines = [
+    { cle: "passee", titre: "semaine passée", lundi: addDays(lundiS, -7) },
+    { cle: "courante", titre: "semaine en cours", lundi: lundiS },
+  ].map((s) => ({ ...s, num: isoWeekNumber(s.lundi), debut: isoDate(s.lundi), fin: isoDate(addDays(s.lundi, 6)) }));
 
   const supabase = await getServerClient();
   // Seuil « compétent » paramétrable par site (0062, repli 2).
   const seuilCompetent = await getSeuilCompetentC();
-  const [{ data: persD }, { data: lignesD }, ligneVal, posteVal, matD, plD, { data: eqD }] =
+  const [{ data: persD }, { data: lignesD }, ligneVal, posteVal, matD, plD, { data: eqD }, contratsD] =
     await Promise.all([
       supabase
         .from("personne")
@@ -86,6 +95,16 @@ export default async function CockpitPage({
           .returns<{ poste_id: string | null; motif_absence_id: string | null }[]>()
       ),
       supabase.from("equipe").select("id, nom").returns<{ id: string; nom: string }[]>(),
+      // Contrats finissant depuis le lundi de S-1, ou ouverts : de quoi juger
+      // les fins de ces deux semaines ET les contrats qui prennent le relais.
+      fetchAll<ContratFin>(() =>
+        supabase
+          .from("contrat_periode")
+          .select("personne_id, type_contrat, date_debut, date_fin, motif_fin")
+          .or(`date_fin.is.null,date_fin.gte.${semaines[0].debut}`)
+          .order("id")
+          .returns<ContratFin[]>()
+      ),
     ]);
 
   const persons = persD ?? [];
@@ -135,6 +154,18 @@ export default async function CockpitPage({
   const sansReleve = postesEval.filter((p) => p.n === 0).length;
 
   const eqNom = (id: string | null) => (id ? (eqD ?? []).find((e) => e.id === id)?.nom ?? "—" : "—");
+
+  // Fins de contrat de S-1 et S : vrais départs seulement (sans relais).
+  const persParId = new Map(persons.map((p) => [p.id, p]));
+  const departs = semaines.map((s) => ({
+    ...s,
+    liste: departsDeLaSemaine(contratsD, s.debut, s.fin).filter((d) => persParId.has(d.personne_id)),
+  }));
+  const JOURS_COURTS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
+  const jourCourt = (iso: string) => `${JOURS_COURTS[new Date(`${iso}T00:00:00`).getDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const libType = (t: string) => (t === "INTERIM" ? "Intérim" : t);
+  const detailDepart = (d: DepartSemaine) =>
+    [libType(d.type_contrat), eqNom(persParId.get(d.personne_id)?.equipe_id ?? null), d.motif_fin].filter(Boolean).join(" · ");
 
   // Rapports masqués pour ce site (piloté depuis /platform, même mécanisme que
   // les menus). Une carte masquée disparaît du Cockpit ; sa page redirige.
@@ -204,31 +235,41 @@ export default async function CockpitPage({
           </div>
         </div>
 
-        {/* Alertes */}
-        <div className="report-grid2" style={{ marginBottom: 24 }}>
-          <div className="card">
-            <h2 style={{ marginTop: 0, fontSize: 15 }}>Fins de contrat à venir (60 j)</h2>
-            {finsContrat.length === 0 ? (
-              <p className="muted">Aucune fin de contrat dans les 60 jours.</p>
-            ) : (
-              <table>
-                <tbody>
-                  {finsContrat.slice(0, 8).map((p) => {
-                    const urgent = (p.date_fin ?? "") <= in30Iso;
-                    return (
-                      <tr key={p.id}>
-                        <td>{p.nom} {p.prenom}</td>
-                        <td className="muted">{p.type_contrat === "INTERIM" ? "Intérim" : p.type_contrat} · {eqNom(p.equipe_id)}</td>
-                        <td style={{ textAlign: "right" }}>
-                          <span className={`rbadge ${urgent ? "danger" : "warn"}`}>{fmtDate(p.date_fin)}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
+        {/* Fins de contrat : semaine passée | semaine en cours (vrais départs) */}
+        <div className="report-grid2" style={{ marginBottom: 16 }}>
+          {departs.map((s) => (
+            <div className="card" key={s.cle}>
+              <h2 style={{ marginTop: 0, marginBottom: 2, fontSize: 15, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span>Fins de contrat — {s.titre}</span>
+                <span className={`rbadge ${s.liste.length === 0 ? "ok" : s.cle === "courante" ? "danger" : ""}`} style={s.liste.length > 0 && s.cle !== "courante" ? GRIS : undefined}>{s.liste.length}</span>
+              </h2>
+              <div className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                S{s.num} · lundi {fmtDate(s.debut)} → dimanche {fmtDate(s.fin)}
+              </div>
+              {s.liste.length === 0 ? (
+                <p className="muted">Aucun départ cette semaine.</p>
+              ) : (
+                <table>
+                  <tbody>
+                    {s.liste.map((d) => {
+                      const p = persParId.get(d.personne_id)!;
+                      return (
+                        <tr key={d.personne_id}>
+                          <td>{p.nom} {p.prenom}</td>
+                          <td className="muted">{detailDepart(d)}</td>
+                          <td style={{ textAlign: "right" }}>
+                            <span className={`rbadge ${s.cle === "courante" ? "danger" : ""}`} style={s.cle === "courante" ? undefined : GRIS}>{jourCourt(d.date_fin)}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          ))}
+        </div>
+        <div style={{ marginBottom: 24 }}>
           <div className="card">
             <h2 style={{ marginTop: 0, fontSize: 15 }}>Postes fragiles</h2>
             {fragiles.length === 0 ? (
