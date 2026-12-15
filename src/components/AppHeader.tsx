@@ -122,7 +122,7 @@ export default async function AppHeader({
     <header className="appheader">
       <nav className="appnav">
         <Link href="/" className="brand" style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 9 }}>
-          <Logo size={26} id="header" />
+          <Logo size={24} id="header" />
           {nomApp}
           {siteNom && (
             <span

@@ -454,7 +454,7 @@ a {
   letter-spacing: 0.4px;
   color: #fff;
   margin-right: 14px;
-  padding: 14px 0;
+  padding: 7px 0; /* 2026-12-15 : 14px -> 7px, barre de ~54 a ~40 px de haut */
 }
 
 /* Lien de navigation : par defaut sur fond clair (pages) -> couleur primaire visible. */

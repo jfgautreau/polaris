@@ -14,6 +14,7 @@ import { texteSurCouleur } from "./QuartBandeau";
 import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type CaseCible } from "@/lib/planning-recopie";
 import { postesProposes, type OptionPosteFormation } from "@/lib/formation-poste";
 import { finSuggeree } from "@/lib/pendule-fin";
+import LegendePlanning from "./LegendePlanning";
 import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
@@ -1986,24 +1987,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
       </table>
       </div>
 
-      <p className="muted" style={{ margin: "6px 12px 0", fontSize: 11 }}>
-        Survolez une case et cliquez sur &raquo; pour recopier sa valeur (poste, NT, absence, ou « non-affecté ») :
-        du lundi au jeudi sur la fin de la semaine en cours, à partir du vendredi sur la semaine suivante ;
-        elle remplace les affectations déjà posées, jamais une absence ni un TP.{" "}
-        <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", background: "#fef2f2", border: "1px solid #fca5a5" }} />{" "}
-        fond rouge = hors compétence ·{" "}
-        <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", background: "#fffbeb", border: "1px solid #f59e0b" }} />{" "}
-        fond jaune = sur-effectif ·{" "}
-        <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", background: "#fef2f2", outline: "2px solid #dc2626", outlineOffset: -2 }} />{" "}
-        encadré rouge = forçage, habilitation manquante ·{" "}
-        <span style={{ display: "inline-block", width: 12, height: 12, verticalAlign: "-2px", boxShadow: "inset 0 0 0 2px #ea580c" }} />{" "}
-        encadré orange = coupure de 11 h non respectée (repos réel entre deux journées travaillées) ·
-        cliquez une pastille de la ligne « Alertes » pour surligner les cases concernées ·{" "}
-        <span style={{ background: "#1d4ed8", color: "#fff", borderRadius: 3, padding: "0 3px", fontSize: 10 }}>🕐</span>{" "}
-        horaire spécifique (survolez une case placée) · jour sans production = semaine non initialisée par l&apos;ordonnancement ·{" "}
-        cliquez une case puis <kbd>Suppr</kbd> pour l&apos;effacer ·{" "}
-        <strong>glissez</strong> une affectation (poste, NT, TP) vers une case vide pour la déplacer (les absences ne se déplacent pas).
-      </p>
+      <LegendePlanning />
 
       {/* Habilitation manquante : confirmer ou renoncer. Meme geste qu'au Placement —
           sans cette fenetre, le Planning refusait le placement sans rien expliquer. */}
