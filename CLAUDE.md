@@ -415,7 +415,10 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   construites à l'ouverture ; bilan Matrice agrégé en une passe.
 
 ## Écrans — repères
-- **Planning** (`src/app/planning/`) : 3 semaines, la choisie à gauche puis S+1, S+2. Filtres
+- **Planning** (`src/app/planning/`) : 3 semaines, la choisie à gauche puis S+1, S+2. Choix de la semaine
+  (2026-12-15) = **frise** `PlanningNav` (ex-Année / Mois / Semaine) : bande de ±52 semaines glissée sous une
+  fenêtre fixe de 3 (souris, molette, ← →, clic, ‹ Aujourd'hui ›), navigation au lâcher seulement ;
+  règles pures `src/lib/frise-semaines.ts`. Filtres
   Quart / Service / Équipe (mode AUTO = équipes du quart ∪ personnes réellement placées sur
   ce quart). Plus de bandeau « Vous éditez le quart… » (retiré le 2026-12-10 : la bande de quart de chaque semaine suffit ;
   `QuartBandeau` ne sert plus qu'au Placement). Bascule **Suivre le quart / Suivre l'équipe** (`?vue=equipe`, une équipe
