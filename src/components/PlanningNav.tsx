@@ -1,13 +1,24 @@
 "use client";
 
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { parseMonday, isoDate, addDays, mondayOf, isoWeekNumber } from "@/lib/week";
+import { parseMonday, isoDate, mondayOf } from "@/lib/week";
+import { moisFrise, rangSousFenetre, semainesFrise } from "@/lib/frise-semaines";
+import s from "./PlanningNav.module.css";
 
-const MOIS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
+// Largeur d'une semaine dans la frise (px) et étendue de part et d'autre de la
+// semaine affichée. La frise est reconstruite autour de chaque nouvelle semaine.
+const W = 44;
+const ETENDUE = 52;
+// Molette : un cran (~100 px de deltaY) = une semaine ; la navigation part quand
+// la molette s'arrête, pour ne pas recharger la page à chaque cran.
+const CRAN = 60;
+const ATTENTE_MOLETTE = 350;
 
-// Navigation planning : Annee / Mois (segments) + pastilles des semaines du mois.
-// Cliquer une semaine l'ouvre EN PREMIERE (a gauche) de la vue 3 semaines
-// (S / S+1 / S+2) : on regarde ce qui vient.
+// Navigation du Planning (2026-12-15, remplace les rangées Année / Mois / Semaine) :
+// une frise continue de semaines qu'on fait glisser (souris, molette, ← →) sous une
+// fenêtre fixe de 3 semaines. Ce qui est dans la fenêtre = S, S+1, S+2 du Planning.
+// Un clic sur une semaine l'amène en première position.
 export default function PlanningNav({
   base,
   semaine,
@@ -18,87 +29,193 @@ export default function PlanningNav({
   extra?: Record<string, string>;
 }) {
   const router = useRouter();
-  const center = parseMonday(semaine);
-  const centerIso = isoDate(center);
+  const [pending, start] = useTransition();
+  const centre = parseMonday(semaine);
+  const centreIso = isoDate(centre);
   const todayMonday = isoDate(mondayOf());
 
-  // Mois "ISO" de la semaine centrale = mois du jeudi de cette semaine.
-  const thu = addDays(center, 3);
-  const navYear = thu.getFullYear();
-  const navMonth = thu.getMonth();
+  const semaines = useMemo(() => semainesFrise(parseMonday(centreIso), ETENDUE, ETENDUE), [centreIso]);
+  const mois = useMemo(() => moisFrise(semaines), [semaines]);
+  const iToday = semaines.findIndex((w) => w.iso === todayMonday);
 
-  const goWeek = (mondayIso: string) => {
-    const p = new URLSearchParams({ ...extra, semaine: mondayIso });
-    router.push(`${base}?${p.toString()}`);
+  const friseRef = useRef<HTMLDivElement>(null);
+  const [rang, setRang] = useState(ETENDUE);
+  const [drag, setDrag] = useState(false);
+  const geste = useRef({ actif: false, x0: 0, s0: 0, bouge: false, pointer: -1 });
+  const molette = useRef({ acc: 0, timer: 0 });
+
+  // Nouvelle semaine (navigation terminée) : la frise est recentrée sans animation.
+  useLayoutEffect(() => {
+    const el = friseRef.current;
+    if (el) el.scrollLeft = ETENDUE * W;
+    setRang(ETENDUE);
+  }, [centreIso]);
+
+  const naviguer = (i: number) => {
+    const w = semaines[i];
+    if (!w || w.iso === centreIso) return;
+    const p = new URLSearchParams({ ...extra, semaine: w.iso });
+    start(() => router.push(`${base}?${p.toString()}`));
   };
-  const goMonth = (y: number, m: number) => goWeek(isoDate(mondayOf(new Date(y, m, 1))));
+  // Dernière version de naviguer, pour l'écouteur de molette posé une seule fois.
+  const naviguerRef = useRef(naviguer);
+  naviguerRef.current = naviguer;
 
-  // Bande continue de semaines centree sur la semaine affichee (decouplee des mois :
-  // plus de probleme de semaine a cheval). Chaque semaine = numero ISO + date du lundi.
-  const weeks: { num: number; iso: string; date: string }[] = [];
-  for (let k = -4; k <= 4; k++) {
-    const m = addDays(center, k * 7);
-    weeks.push({
-      num: isoWeekNumber(m),
-      iso: isoDate(m),
-      date: `${String(m.getDate()).padStart(2, "0")}/${String(m.getMonth() + 1).padStart(2, "0")}`,
-    });
-  }
-  const years = [navYear - 1, navYear, navYear + 1];
-  const now = new Date();
-  const curYear = now.getFullYear();
-  const curMonth = now.getMonth();
-
-  const greenDot = (
-    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "#16a34a", marginRight: 5, verticalAlign: "middle" }} />
-  );
-
-  const monthBtn = (m: number) => {
-    const isCur = navYear === curYear && m === curMonth;
-    return (
-      <button key={m} type="button" className={m === navMonth ? "seg active" : "seg"} onClick={() => goMonth(navYear, m)}>
-        {isCur && m !== navMonth && greenDot}
-        {MOIS[m]}
-      </button>
-    );
+  const placer = (i: number, doux: boolean) => {
+    const el = friseRef.current;
+    if (!el) return;
+    const r = Math.max(0, Math.min(semaines.length - 3, i));
+    el.scrollTo({ left: r * W, behavior: doux ? "smooth" : "auto" });
+    setRang(r);
+    return r;
   };
+  const allerA = (i: number) => {
+    const r = placer(i, true);
+    if (r !== undefined) naviguer(r);
+  };
+
+  // Molette (non passive pour bloquer le défilement de la page).
+  useEffect(() => {
+    const el = friseRef.current;
+    if (!el) return;
+    const nb = semaines.length;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const m = molette.current;
+      // deltaMode 1 = lignes (Firefox) : ramené à des pixels.
+      const d = (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 40 : 1);
+      m.acc += d;
+      let pas = 0;
+      while (m.acc >= CRAN) { pas++; m.acc -= CRAN; }
+      while (m.acc <= -CRAN) { pas--; m.acc += CRAN; }
+      if (pas !== 0) {
+        el.scrollLeft = (rangSousFenetre(el.scrollLeft, W, nb) + pas) * W;
+        setRang(rangSousFenetre(el.scrollLeft, W, nb));
+      }
+      window.clearTimeout(m.timer);
+      m.timer = window.setTimeout(() => {
+        m.acc = 0;
+        const r = rangSousFenetre(el.scrollLeft, W, nb);
+        el.scrollTo({ left: r * W, behavior: "smooth" });
+        naviguerRef.current(r);
+      }, ATTENTE_MOLETTE);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      window.clearTimeout(molette.current.timer);
+    };
+  }, [semaines]);
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const el = friseRef.current;
+    if (!el) return;
+    geste.current = { actif: true, x0: e.clientX, s0: el.scrollLeft, bouge: false, pointer: e.pointerId };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = geste.current;
+    const el = friseRef.current;
+    if (!g.actif || !el) return;
+    const dx = e.clientX - g.x0;
+    if (!g.bouge && Math.abs(dx) > 4) {
+      g.bouge = true;
+      setDrag(true);
+      el.setPointerCapture(g.pointer);
+    }
+    if (g.bouge) {
+      el.scrollLeft = g.s0 - dx;
+      setRang(rangSousFenetre(el.scrollLeft, W, semaines.length));
+    }
+  };
+  const finGeste = () => {
+    const g = geste.current;
+    const el = friseRef.current;
+    if (!g.actif) return;
+    g.actif = false;
+    setDrag(false);
+    if (g.bouge && el) allerA(rangSousFenetre(el.scrollLeft, W, semaines.length));
+  };
+  const onClickSemaine = (i: number) => {
+    if (geste.current.bouge) {
+      geste.current.bouge = false; // fin d'un glisser, pas un clic
+      return;
+    }
+    allerA(i);
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      allerA(rang + (e.key === "ArrowRight" ? 1 : -1));
+    }
+  };
+
+  const premiere = semaines[rang];
+  const derniere = semaines[rang + 2];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      {/* Annee */}
-      <div className="filterrow">
-        <span className="lbl">Année</span>
-        <div className="segments">
-          {years.map((y) => (
-            <button key={y} type="button" className={y === navYear ? "seg active" : "seg"} onClick={() => goMonth(y, navMonth)}>
-              {y === curYear && y !== navYear && greenDot}
-              {y}
-            </button>
-          ))}
+    <div className={s.nav} style={{ opacity: pending ? 0.6 : 1, transition: "opacity .1s" }}>
+      <div className={s.cadre}>
+        <div
+          ref={friseRef}
+          className={drag ? `${s.frise} ${s.drag}` : s.frise}
+          tabIndex={0}
+          aria-label="Semaines : glisser, molette ou flèches gauche / droite"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={finGeste}
+          onPointerCancel={finGeste}
+          onKeyDown={onKeyDown}
+        >
+          <div className={s.piste}>
+            <div className={s.mois}>
+              {mois.map((m) => (
+                <div key={m.cle} className={m.janvier ? s.annee : undefined} style={{ width: m.nb * W }}>
+                  {m.libelle}
+                </div>
+              ))}
+            </div>
+            <div className={s.sems}>
+              {semaines.map((w, i) => {
+                const cls = [s.sem, w.iso < todayMonday ? s.passe : "", w.iso === todayMonday ? s.today : ""].join(" ");
+                return (
+                  <div key={w.iso} className={cls} onClick={() => onClickSemaine(i)} title={w.iso === todayMonday ? "Semaine en cours" : `Lundi ${w.date}`}>
+                    S{w.num}
+                    <small>{w.date}</small>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
+        <div className={s.fenetre} aria-hidden />
       </div>
-
-      {/* Mois */}
-      <div className="filterrow">
-        <span className="lbl">Mois</span>
-        <div className="segments">{[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(monthBtn)}</div>
-      </div>
-
-      {/* Semaine : bande continue centree (navigation deplacee dans le bandeau dates) */}
-      <div className="filterrow">
-        <span className="lbl">Semaine</span>
-        <div className="segments">
-          {weeks.map((w) => {
-            const isCenter = w.iso === centerIso;
-            const isToday = w.iso === todayMonday;
-            return (
-              <button key={w.iso} type="button" className={isCenter ? "seg active" : "seg"} onClick={() => goWeek(w.iso)} title={isToday ? "Semaine en cours" : `Lundi ${w.date}`}>
-                {isToday && !isCenter && greenDot}
-                S{w.num}
-              </button>
-            );
-          })}
-        </div>
+      <div className={s.barre}>
+        <button type="button" className={s.fleche} onClick={() => allerA(rang - 1)} title="Semaine précédente">
+          &lsaquo;
+        </button>
+        <button
+          type="button"
+          className={s.auj}
+          onClick={() => {
+            const p = new URLSearchParams({ ...extra, semaine: todayMonday });
+            if (iToday >= 0) placer(iToday, true);
+            if (todayMonday !== centreIso) start(() => router.push(`${base}?${p.toString()}`));
+          }}
+          title="Revenir à la semaine en cours"
+        >
+          <span className={s.point} />
+          Aujourd&apos;hui
+        </button>
+        <button type="button" className={s.fleche} onClick={() => allerA(rang + 1)} title="Semaine suivante">
+          &rsaquo;
+        </button>
+        {premiere && derniere && (
+          <span className={s.plage}>
+            S{premiere.num} → S{derniere.num}
+          </span>
+        )}
+        <span className={s.aide}>glisser · molette · ← →</span>
       </div>
     </div>
   );

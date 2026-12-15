@@ -1148,12 +1148,11 @@ export default async function PlanningPage({
         {/* Filtres : colonne centree de 1500 px. */}
         <div className="headband" style={{ paddingTop: 12 }}>
         <div className="planning-top" style={{ justifyContent: "space-between", gap: 28, flexWrap: "wrap", alignItems: "flex-start" }}>
-          {/* Partie gauche : Annee / Mois / Semaine */}
+          {/* Partie gauche : frise des semaines (2026-12-15, ex-Année / Mois / Semaine) */}
           <PlanningNav base="/planning" semaine={centerIso} extra={extra} />
           {/* Partie centrale : Quart / Atelier / Équipe (colonne flex, gap 2).
               Chaque composant rend une .filterrow, dont la hauteur est fixée à
-              32 px par .planning-top .filterrow -> alignée avec la colonne de
-              gauche (Année/Mois/Semaine). */}
+              32 px par .planning-top .filterrow. */}
           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <QuartSelector
               quarts={quarts}

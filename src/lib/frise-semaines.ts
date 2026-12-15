@@ -1,0 +1,44 @@
+import { addDays, isoDate, isoWeekNumber } from "@/lib/week";
+
+// Règles pures de la frise des semaines du Planning (PlanningNav, 2026-12-15).
+
+export const MOIS_COURTS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
+
+export type SemaineFrise = { iso: string; num: number; date: string };
+export type MoisFrise = { cle: string; libelle: string; nb: number; janvier: boolean };
+
+// Semaines de la frise : `avant` semaines avant le lundi pivot, `apres` après.
+export function semainesFrise(lundi: Date, avant: number, apres: number): SemaineFrise[] {
+  const out: SemaineFrise[] = [];
+  for (let k = -avant; k <= apres; k++) {
+    const m = addDays(lundi, k * 7);
+    out.push({
+      iso: isoDate(m),
+      num: isoWeekNumber(m),
+      date: `${String(m.getDate()).padStart(2, "0")}/${String(m.getMonth() + 1).padStart(2, "0")}`,
+    });
+  }
+  return out;
+}
+
+// Bandeau des mois : une semaine appartient au mois de son jeudi (convention ISO),
+// donc aucune semaine n'est coupée. Janvier porte l'année.
+export function moisFrise(semaines: SemaineFrise[]): MoisFrise[] {
+  const out: MoisFrise[] = [];
+  for (const s of semaines) {
+    const jeudi = addDays(new Date(`${s.iso}T00:00:00`), 3);
+    const y = jeudi.getFullYear();
+    const m = jeudi.getMonth();
+    const cle = `${y}-${m}`;
+    const der = out[out.length - 1];
+    if (der && der.cle === cle) der.nb++;
+    else out.push({ cle, libelle: m === 0 ? `${MOIS_COURTS[m]} ${y}` : MOIS_COURTS[m], nb: 1, janvier: m === 0 });
+  }
+  return out;
+}
+
+// Rang de la semaine sous la fenêtre pour un défilement donné, borné pour que les
+// 3 semaines affichées existent toutes dans la frise.
+export function rangSousFenetre(scrollLeft: number, largeur: number, nb: number): number {
+  return Math.max(0, Math.min(nb - 3, Math.round(scrollLeft / largeur)));
+}

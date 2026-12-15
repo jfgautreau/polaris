@@ -1,0 +1,164 @@
+/* Frise des semaines du Planning (2026-12-15) : une bande continue qu'on fait
+   glisser sous une fenetre fixe de 3 semaines (S, S+1, S+2). */
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cadre {
+  position: relative;
+  width: 572px; /* 13 semaines de 44 px : la fenetre tombe au centre */
+  max-width: 100%;
+}
+.frise {
+  overflow-x: auto;
+  scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
+  touch-action: pan-x;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  outline: none;
+}
+.frise::-webkit-scrollbar {
+  display: none;
+}
+.frise:focus-visible {
+  box-shadow: 0 0 0 2px #c7d2fe;
+}
+.drag {
+  cursor: grabbing;
+}
+.piste {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  padding: 0 220px; /* 5 semaines de chaque cote : la 1re et la derniere peuvent venir sous la fenetre */
+}
+.mois,
+.sems {
+  display: flex;
+}
+.mois > div {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 4px 0 2px 6px;
+  border-left: 1px solid #e5e7eb;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mois > div.annee {
+  color: #4338ca;
+}
+.sem {
+  width: 44px;
+  flex: none;
+  text-align: center;
+  padding: 4px 0 6px;
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  color: #374151;
+  position: relative;
+  border-left: 1px solid #f1f2f4;
+  cursor: pointer;
+}
+.sem small {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.sem:hover {
+  background: #f5f3ff;
+}
+.passe {
+  color: #9ca3af;
+}
+.today::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+.fenetre {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 132px;
+  transform: translateX(-50%);
+  border: 2px solid #4338ca;
+  border-radius: 8px;
+  background: rgba(67, 56, 202, 0.08);
+  pointer-events: none;
+}
+.barre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.fleche {
+  margin: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  box-sizing: border-box;
+  line-height: 1;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.auj {
+  margin: 0;
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.auj:hover,
+.fleche:hover {
+  border-color: #4338ca;
+  color: #4338ca;
+}
+.point {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+.plage {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4338ca;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.aide {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
