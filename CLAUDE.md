@@ -514,7 +514,9 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   périodes terminées depuis < 12 mois ou à venir (`?historique=tout` pour tout) ; une absence en
   cours à la limite est reconstituée en entier (passé relu pour ces seules personnes).
 - **Bilans** (`src/app/bilans/`, liste `src/lib/bilans-rapports.ts`) : Cockpit + rapports
-  imprimables (bouton « PDF »). Feuille de route (24 semaines × service × catégorie ;
+  imprimables (bouton « PDF »). **Cockpit** (2026-12-15) : deux cartes « Fins de contrat » semaine passée | semaine en cours
+  (lundi → dimanche), vrais départs seulement — un contrat suivi d'un autre dans les 3 jours (`TOLERANCE_REPRISE_JOURS`)
+  n'est pas listé, partis et CDI datés compris (`departsDeLaSemaine`, `src/lib/fins-contrat.ts`) ; Postes fragiles dessous, pleine largeur. Feuille de route (24 semaines × service × catégorie ;
   besoin = somme simple des quarts, **journée comprise** ; besoin actualisé par
   l'ordonnancement ; Total = titulaires tenant ≥ 1 poste de la catégorie, intérim à part).
   Assez de compétences ? (affectation optimale par jour, besoin additif). Polyvalence &

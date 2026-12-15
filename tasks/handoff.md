@@ -584,7 +584,9 @@ pas de troisième** : la fiche d'une personne est une modale du Suivi.
 - 🔔 cloche = habilitations à recycler (compteur ≤ 90 j).
 
 ## Bilans CODIR (`/bilans`)
-`/bilans` = **Cockpit** (KPIs + cartes). Catégories : `/bilans/personnel`,
+`/bilans` = **Cockpit** (KPIs + cartes). Fins de contrat (2026-12-15) : deux cartes S-1 | S,
+vrais départs seulement (`src/lib/fins-contrat.ts`, contrats relus depuis le lundi de S-1 ou ouverts,
+`fetchAll`) ; l'ancienne carte « à venir (60 j) » est retirée, le KPI « Contrats < 30 j » reste. Catégories : `/bilans/personnel`,
 `/bilans/polyvalence`, `/bilans/couverture`, `/bilans/anticipation`. Composant `Bars`
 partagé, styles `.kpi / .report-* / .navcard / .barrow` + `@media print` (PDF).
 `OrdoMonthNav` (navigation mensuelle), `ReportAtelierFilter` (filtre atelier).
