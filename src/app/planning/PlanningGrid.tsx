@@ -2322,7 +2322,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                     <button
                       type="button"
                       className={`pick-chip${cur === "TP" ? " on" : ""}`}
-                      title="Temps partiel (jour non travaillé du contrat) — pas un motif d'absence"
+                      title="Temps partiel"
                       style={{ borderColor: "#6366f1", background: cur === "TP" ? "#6366f1" : "#e0e7ff", color: cur === "TP" ? "#fff" : "#3730a3" }}
                       onClick={() => choose("TP")}
                     >
