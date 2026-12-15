@@ -4,6 +4,7 @@ import { requireModule, canWrite } from "@/lib/permissions";
 import PersonnelEditor from "./PersonnelEditor";
 import { getRotationRefsC, getTypesAgenceC, getMotifsC } from "@/lib/refdata";
 import { fetchAll } from "@/lib/fetch-all";
+import { dateReprise } from "@/lib/personne-statut";
 
 type Equipe = { id: string; nom: string; couleur: string | null; quart_fixe: string | null };
 type Quart = { code: string; libelle: string; creneau: string | null };
@@ -31,6 +32,8 @@ type Row = {
   // celui du contrat le plus recent.
   date_arrivee: string | null;
   date_depart_prevu: string | null;
+  // Reprise (2026-12-14) : sans contrat aujourd'hui, début du prochain → « À venir ».
+  date_reprise: string | null;
   motif_depart: string | null;
   contrat_debut: string | null; // idem date_arrivee, garde pour compat
   hasContrat: boolean; // true si au moins un contrat_periode existe
@@ -78,7 +81,7 @@ export default async function PersonnelPage({
   // `quart_fixe` + rotation + quarts : servent l'apercu de quinzaine de la modale
   // temps partiel (l'alternance « une semaine sur deux » vient de la rotation de
   // l'equipe, pas du temps partiel lui-meme).
-  type BaseRow = Omit<Row, "contrat_debut" | "date_arrivee" | "date_depart_prevu" | "motif_depart" | "agenceManquante">;
+  type BaseRow = Omit<Row, "contrat_debut" | "date_arrivee" | "date_depart_prevu" | "date_reprise" | "motif_depart" | "agenceManquante">;
   type CpRow = { personne_id: string; date_debut: string | null; date_fin: string | null; motif_fin: string | null; created_at: string };
   const [
     { data: equipesData },
@@ -155,11 +158,12 @@ export default async function PersonnelPage({
     arr.push(r);
     periodesParPersonne.set(r.personne_id, arr);
   }
+  const aujourdhui = new Date().toISOString().slice(0, 10);
   const deriverPersonne = (personneId: string, dateDebutReflet: string | null) => {
     const periodes = periodesParPersonne.get(personneId) ?? [];
     if (periodes.length === 0) {
       // Aucun contrat : filet, on retombe sur le reflet ou null.
-      return { arrivee: dateDebutReflet, depart: null, motifDepart: null };
+      return { arrivee: dateDebutReflet, depart: null, motifDepart: null, reprise: null };
     }
     let arrivee: string | null = null;
     let maxFin: string | null = null;
@@ -182,6 +186,7 @@ export default async function PersonnelPage({
       arrivee: arrivee ?? dateDebutReflet,
       depart: auMoinsUnOuvert ? null : maxFin,
       motifDepart: trie[0]?.motif_fin ?? null,
+      reprise: dateReprise(periodes, aujourdhui),
     };
   };
 
@@ -192,6 +197,7 @@ export default async function PersonnelPage({
       contrat_debut: d.arrivee,
       date_arrivee: d.arrivee,
       date_depart_prevu: d.depart,
+      date_reprise: d.reprise,
       motif_depart: d.motifDepart,
       hasContrat: periodesParPersonne.has(r.id),
       // Fiche incomplète (agence) : le contrat COURANT est piloté par agence

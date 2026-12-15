@@ -8,6 +8,7 @@ import {
   libelleStatut,
   couleurStatut,
   deriverArriveeDepart,
+  dateReprise,
   contratCouvreLe,
   type StatutPersonne,
 } from "@/lib/personne-statut";
@@ -160,7 +161,8 @@ export default function CycleDeVieModal({
   }, [personne.id]);
 
   // ---- Derivations ----
-  const derives = deriverArriveeDepart(periodes);
+  // Reprise (2026-12-14) : sans contrat aujourd'hui, un contrat à venir → « À venir ».
+  const derives = { ...deriverArriveeDepart(periodes), date_reprise: dateReprise(periodes, today) };
   const statutCalc: StatutPersonne = statutALaDate(derives, today);
   const c = couleurStatut(statutCalc);
   const trous = detecterTrous(periodes, derives.date_arrivee, derives.date_depart_prevu);
@@ -227,6 +229,11 @@ export default function CycleDeVieModal({
           {derives.date_arrivee && derives.date_arrivee > today && (
             <span style={{ background: "#dbeafe", color: "#1d4ed8", padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600 }}>
               Bascule Actif le {fmt(derives.date_arrivee)}
+            </span>
+          )}
+          {derives.date_reprise && (
+            <span style={{ background: "#dbeafe", color: "#1d4ed8", padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600 }} title="Sans contrat aujourd'hui : reprise au prochain contrat">
+              Reprise — bascule Actif le {fmt(derives.date_reprise)}
             </span>
           )}
           {derives.date_depart_prevu && derives.date_depart_prevu >= today && (

@@ -7,6 +7,7 @@ import {
   libelleStatut,
   deriverArriveeDepart,
   motifInactivite,
+  dateReprise,
 } from "./personne-statut";
 
 describe("statutALaDate", () => {
@@ -194,5 +195,31 @@ describe("motifInactivite — blocage des affectations (2026-09-28)", () => {
   it("sans contrat : seul le statut PARTI bloque", () => {
     expect(motifInactivite("PARTI", [], "2026-10-05")).toContain("partie");
     expect(motifInactivite("ACTIF", [], "2026-10-05")).toBeNull();
+  });
+});
+
+describe("dateReprise (intérimaire qui revient)", () => {
+  const c = (d: string | null, f: string | null) => ({ date_debut: d, date_fin: f });
+  it("entre deux missions, contrat à venir : date du prochain contrat", () => {
+    expect(dateReprise([c("2026-07-08", "2026-08-20"), c("2026-11-13", "2026-11-29"), c("2026-12-28", "2026-12-31")], "2026-12-15")).toBe("2026-12-28");
+  });
+  it("un contrat couvre aujourd'hui : null", () => {
+    expect(dateReprise([c("2026-12-01", "2026-12-20"), c("2026-12-28", null)], "2026-12-15")).toBeNull();
+    expect(dateReprise([c("2020-01-01", null)], "2026-12-15")).toBeNull();
+  });
+  it("jamais venue (premier contrat à venir) : null, c'est déjà « À venir » par l'arrivée", () => {
+    expect(dateReprise([c("2026-12-28", "2026-12-31")], "2026-12-15")).toBeNull();
+  });
+  it("aucun contrat à venir : null", () => {
+    expect(dateReprise([c("2026-11-13", "2026-11-29")], "2026-12-15")).toBeNull();
+  });
+  it("week-end entre deux contrats (≤ 3 jours d'écart) : reste Active", () => {
+    expect(dateReprise([c("2026-12-07", "2026-12-11"), c("2026-12-14", "2026-12-18")], "2026-12-12")).toBeNull();
+    expect(dateReprise([c("2026-12-07", "2026-12-10"), c("2026-12-14", "2026-12-18")], "2026-12-12")).toBeNull();
+    expect(dateReprise([c("2026-12-07", "2026-12-09"), c("2026-12-14", "2026-12-18")], "2026-12-12")).toBe("2026-12-14");
+  });
+  it("statutALaDate en tient compte", () => {
+    expect(statutALaDate({ date_arrivee: "2026-07-08", date_depart_prevu: "2026-12-31", date_reprise: "2026-12-28" }, "2026-12-15")).toBe("A_VENIR");
+    expect(statutALaDate({ date_arrivee: "2026-07-08", date_depart_prevu: "2026-12-31", date_reprise: null }, "2026-12-15")).toBe("ACTIF");
   });
 });

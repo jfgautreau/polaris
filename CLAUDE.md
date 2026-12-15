@@ -167,7 +167,8 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
     `{ conflit, affectes }`, puis « … quand même et retirer » (`force: true`).
 - **Cycle de vie du personnel** : `personne.statut` ∈ `A_VENIR | ACTIF | PARTI` est un
   **cache calculé par trigger** depuis `contrat_periode` (seule source : arrivée = MIN
-  début, départ = MAX fin si tout est fermé, motif = `motif_fin` du dernier). Helpers
+  début, départ = MAX fin si tout est fermé, motif = `motif_fin` du dernier) ; **reprise** (0105, 2026-12-15) : sans contrat aujourd'hui + contrat à venir = `A_VENIR`,
+  écart ≤ 3 j toléré — `dateReprise`, champ `date_reprise` du Personnel seulement). Helpers
   `src/lib/personne-statut.ts` (`statutALaDate`, `estAuTravailLe`, `contratCouvreLe`,
   `motifInactivite`).
 - **Temps partiel** : `tp_config` (jsonb `demi`/`off`/`horaires`) + périodes `tp_periode`.

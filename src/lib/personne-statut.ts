@@ -16,11 +16,16 @@ export type StatutPersonne = "A_VENIR" | "ACTIF" | "PARTI";
 export type PersonneDates = {
   date_arrivee: string | null;
   date_depart_prevu: string | null;
+  /** Reprise (2026-12-14) : début du prochain contrat d'une personne déjà venue,
+   *  sans contrat AUJOURD'HUI (cf. `dateReprise`). Valable pour la date du jour
+   *  seulement : ne la renseigner que pour un statut « aujourd'hui » (Personnel). */
+  date_reprise?: string | null;
 };
 
 /** Statut d'une personne a une date donnee. */
 export function statutALaDate(p: PersonneDates, iso: string): StatutPersonne {
   if (p.date_arrivee && iso < p.date_arrivee) return "A_VENIR";
+  if (p.date_reprise && iso < p.date_reprise) return "A_VENIR";
   if (p.date_depart_prevu && iso > p.date_depart_prevu) return "PARTI";
   return "ACTIF";
 }
@@ -79,6 +84,39 @@ export function deriverArriveeDepart(contrats: Periode[]): PersonneDates {
     date_arrivee: arrivee,
     date_depart_prevu: auMoinsUnOuvert ? null : maxFin,
   };
+}
+
+/** Écart toléré entre deux contrats (fin vendredi, reprise lundi) : jusqu'à
+ *  3 jours sans contrat, la personne reste « Active ». Miroir SQL : 0105. */
+export const TOLERANCE_REPRISE_JOURS = 3;
+
+function plusJours(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Reprise d'une personne déjà venue (2026-12-14) : aucun contrat ne couvre
+ *  `today`, un contrat commence plus tard et le dernier est fini depuis plus de
+ *  TOLERANCE_REPRISE_JOURS jours d'écart → date de ce prochain contrat (la
+ *  personne est « À venir » jusque-là). Sinon null. Miroir SQL : 0105. */
+export function dateReprise(contrats: Periode[], today: string): string | null {
+  let prochain: string | null = null;
+  let derniereFin: string | null = null;
+  let dejaVenue = false;
+  for (const c of contrats) {
+    if (!c.date_debut) continue;
+    if (c.date_debut <= today && (!c.date_fin || c.date_fin >= today)) return null;
+    if (c.date_debut > today) {
+      if (prochain === null || c.date_debut < prochain) prochain = c.date_debut;
+    } else {
+      dejaVenue = true;
+      if (c.date_fin && (derniereFin === null || c.date_fin > derniereFin)) derniereFin = c.date_fin;
+    }
+  }
+  if (!prochain || !dejaVenue) return null;
+  if (derniereFin && plusJours(derniereFin, TOLERANCE_REPRISE_JOURS + 1) >= prochain) return null;
+  return prochain;
 }
 
 /** Vrai si au moins un contrat couvre la date iso. Une periode sans date_debut

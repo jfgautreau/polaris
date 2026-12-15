@@ -51,6 +51,8 @@ type Row = {
   tp_type: string | null;
   tp_config: TpConfig | null;
   date_depart_prevu: string | null;
+  /** Reprise : début du prochain contrat, sans contrat aujourd'hui (« À venir »). */
+  date_reprise?: string | null;
   motif_depart: string | null;
   poste_fixe_id: string | null;
   // Accueils des nouveaux (0096) : accueil_id -> date du OK (AAAA-MM-JJ).
