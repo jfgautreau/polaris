@@ -1191,7 +1191,7 @@ export default async function PlanningPage({
         </div>
 
         {/* La grille prend toute la largeur de la fenetre. */}
-        <div className="gridband" style={{ paddingBottom: 12 }}>
+        <div className="gridband" style={{ paddingBottom: 4 }}>
         {parPoste ? (
           <PlanningParPoste
             key={`poste|${atelier}|${quart}|${centerIso}`}
