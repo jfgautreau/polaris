@@ -142,7 +142,6 @@ export default function PlanningParPoste({
   horsPlan,
   nomsPostes,
   postesAttente,
-  weekNav,
   actions,
   gauche,
 }: {
@@ -177,7 +176,6 @@ export default function PlanningParPoste({
   nomsPostes: Record<string, string>;
   /** Postes « zone d'attente » de tout le site (0077). */
   postesAttente: string[];
-  weekNav?: React.ReactNode;
   actions?: React.ReactNode;
   /** Rendu à gauche de la recherche : bascule Par nom / Par poste. */
   gauche?: React.ReactNode;
@@ -863,9 +861,7 @@ export default function PlanningParPoste({
   const enteteJours = (
     <>
       <tr>
-        <th className={`${s.hSemaine} ${s.coin} ${s.poste}`} rowSpan={2}>
-          {weekNav}
-        </th>
+        <th className={`${s.hSemaine} ${s.coin} ${s.poste}`} rowSpan={2} />
         {weekBlocks.map((w) => (
           <th key={w.monday} colSpan={w.span} className={`${s.hSemaine} ${s.sep}${w.isCurrent ? ` ${s.courante}` : ""}`} style={{ height: 26 }}>
             {w.year} · Semaine {w.num}

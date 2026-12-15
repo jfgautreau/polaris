@@ -5,7 +5,6 @@ import { COOKIE_QUART, valeurValide } from "@/lib/filtres-session";
 import { fetchAll } from "@/lib/fetch-all";
 import AppHeader from "@/components/AppHeader";
 import PlanningNav from "@/components/PlanningNav";
-import WeekNav from "@/components/WeekNav";
 import {
   parseMonday,
   weekDays,
@@ -155,7 +154,7 @@ export default async function PlanningPage({
 
   // La semaine choisie (par défaut la semaine EN COURS) est affichée À GAUCHE,
   // suivie des deux semaines à venir (S, S+1, S+2) : on regarde ce qui vient,
-  // pas la semaine passée. Naviguer (WeekNav / PlanningNav) déplace ce trio.
+  // pas la semaine passée. Naviguer (frise PlanningNav) déplace ce trio.
   const weekMondays = [center, addDays(center, 7), addDays(center, 14)];
   const todayMondayIso = isoDate(mondayOf());
   const rawDays = weekMondays.flatMap((wm, wi) =>
@@ -1021,7 +1020,7 @@ export default async function PlanningPage({
 
   // ─── Vue « Par poste » : mêmes données, pivotées par poste côté client ───
   // (src/app/planning/PlanningParPoste.tsx). Un seul quart : `quart`.
-  let parPoste: Omit<React.ComponentProps<typeof PlanningParPoste>, "weekNav" | "actions" | "gauche" | "quartBandeau"> | null = null;
+  let parPoste: Omit<React.ComponentProps<typeof PlanningParPoste>, "actions" | "gauche" | "quartBandeau"> | null = null;
   if (vuePoste) {
     const extraPoste = new Map(postesExtra.map((p) => [p.id, p]));
     const titulaires = new Map<string, string[]>();
@@ -1197,7 +1196,6 @@ export default async function PlanningPage({
           <PlanningParPoste
             key={`poste|${atelier}|${quart}|${centerIso}`}
             {...parPoste}
-            weekNav={<WeekNav base="/planning" semaine={centerIso} extra={extra} />}
             actions={raccourcis}
             gauche={<VueBascule parPoste />}
           />
@@ -1238,7 +1236,6 @@ export default async function PlanningPage({
           horaireApresNuit={horaireApresNuit}
           horaireCase={horaireCase}
           coupure={coupure}
-          weekNav={<WeekNav base="/planning" semaine={centerIso} extra={extra} />}
           initialSearch={searchParam}
           gauche={<VueBascule parPoste={false} />}
           actions={

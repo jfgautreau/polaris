@@ -688,7 +688,6 @@ export default function PlanningGrid({
   coupure = {},
   formationMotifId = null,
   postesFormation = [],
-  weekNav = null,
   initialSearch,
   actions = null,
   gauche = null,
@@ -746,7 +745,6 @@ export default function PlanningGrid({
   formationMotifId?: string | null; // motif "Formation" -> pendule active (horaires + sujet)
   // Formation sur poste (0100) : postes proposés par la pendule (tout le site).
   postesFormation?: OptionPosteFormation[];
-  weekNav?: React.ReactNode;
   /** Recherche initiale (portee par l'URL, pour survivre a la navigation). */
   initialSearch?: string;
   /** Boutons d'action rendus à droite de la barre de recherche (2026-09-10) :
@@ -1742,7 +1740,6 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
           )}
           <tr>
             <th style={{ position: "sticky", left: 0, top: BANDE_H, zIndex: 25, background: "#fff", textAlign: "center", padding: "2px 6px" }} rowSpan={2}>
-              {weekNav}
               <button
                 type="button"
                 onClick={toggleInd}
