@@ -5,7 +5,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { getEquipesC, getMotifsC } from "@/lib/refdata";
 import { grouperAbsences, type JourAbsence } from "@/lib/absences-periodes";
 import { isoDate, addDays } from "@/lib/week";
-import AbsencesEditor, { type PeriodeVue } from "./AbsencesEditor";
+import AbsencesEditor, { MOTIF_TP, type PeriodeVue } from "./AbsencesEditor";
 
 type Personne = { id: string; nom: string; prenom: string; atelier_id: string | null; equipe_id: string | null; type_contrat: string | null };
 type Motif = { id: string; code_court: string; libelle: string; couleur: string; couleur_texte?: string | null };
@@ -45,7 +45,7 @@ export default async function AbsencesSpecifiquesPage({
   const limite = toutHistorique ? null : isoDate(d);
 
   const supabase = await getServerClient();
-  const [persData, { data: motifData }, { data: ateliersData }, joursRecents, { data: absData }, equipes, { data: contratsData }] = await Promise.all([
+  const [persData, { data: motifData }, { data: ateliersData }, joursRecents, { data: absData }, equipes, { data: contratsData }, joursTp] = await Promise.all([
     // Map des libellés : toutes les personnes (y compris parties) pour ne jamais
     // afficher « ? » sur une absence dont la personne a changé de statut.
     // fetchAll : partis compris, l'effectif approche les 1000 lignes (troncature muette).
@@ -71,6 +71,20 @@ export default async function AbsencesSpecifiquesPage({
     getEquipesC(),
     // Types de contrat du site (filtre « Contrat »), même lecture que le Personnel.
     supabase.from("type_contrat").select("code, libelle").eq("actif", true).order("ordre").returns<{ code: string; libelle: string }[]>(),
+    // Temps partiels posés (2026-12-15) : jours « TP » du Planning (placement.tp),
+    // listés en lecture seule sous le motif MOTIF_TP. Seuls existent ceux des
+    // semaines initialisées ou posés à la main (le TP calculé n'est pas en base).
+    fetchAll<{ personne_id: string; jour: string }>(() => {
+      const q = supabase
+        .from("placement")
+        .select("personne_id, jour")
+        .eq("site_id", profile.siteId)
+        .eq("tp", true);
+      return (limite ? q.gte("jour", limite) : q)
+        .order("personne_id")
+        .order("jour")
+        .returns<{ personne_id: string; jour: string }[]>();
+    }),
   ]);
 
   // Une absence en cours à la limite (jour posé dans ses premiers jours) a pu
@@ -135,6 +149,36 @@ export default async function AbsencesSpecifiquesPage({
       });
     }
   }
+  // Temps partiels : même regroupement (jours contigus, week-end enjambé), en
+  // lecture seule — aucune absence derrière (absence_id null, non déclarée).
+  const tpParPersonne = new Map<string, JourAbsence[]>();
+  for (const j of joursTp) {
+    (tpParPersonne.get(j.personne_id) ?? tpParPersonne.set(j.personne_id, []).get(j.personne_id)!).push({
+      jour: j.jour,
+      motif_absence_id: MOTIF_TP,
+      absence_id: null,
+    });
+  }
+  for (const [pid, jours] of tpParPersonne) {
+    const p = persById.get(pid);
+    for (const per of grouperAbsences(jours)) {
+      periodes.push({
+        key: `${pid}:${per.debut}:${MOTIF_TP}`,
+        personne_id: pid,
+        label: p ? `${p.nom} ${p.prenom}` : "?",
+        atelier_id: p?.atelier_id ?? null,
+        equipe_id: p?.equipe_id ?? null,
+        type_contrat: p?.type_contrat ?? null,
+        motif_absence_id: MOTIF_TP,
+        debut: per.debut,
+        fin: per.fin,
+        jours: per.jours,
+        absence_id: null,
+        commentaire: "",
+        declaree: false,
+      });
+    }
+  }
   // Plus récentes d'abord (sur la date de début).
   periodes.sort((a, b) => b.debut.localeCompare(a.debut) || a.label.localeCompare(b.label));
 
@@ -151,6 +195,7 @@ export default async function AbsencesSpecifiquesPage({
           Les absences de l&apos;effectif, reconstruites à partir des jours posés au planning
           (une période déclarée <strong>ou</strong> des jours saisis un à un). Filtrez par nom,
           service, équipe, type de contrat, motif ou période. Le crayon modifie, la corbeille libère les jours.
+          Les <strong>temps partiels</strong> posés au Planning (pastille « Temps partiel ») s&apos;affichent aussi, en lecture seule.
         </p>
         <AbsencesEditor
           personnes={personnes}

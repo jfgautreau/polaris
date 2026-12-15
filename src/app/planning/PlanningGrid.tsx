@@ -2299,8 +2299,7 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                 );
               })}
               {og.length === 0 && <div className="muted" style={{ padding: "2px 0" }}>Aucune ligne ouverte ce jour.</div>}
-              {motifs.length > 0 && (
-                <div className="cellpick-abs">
+              <div className="cellpick-abs">
                   <div className="cellpick-at">Absences</div>
                   <span className="pick-chips">
                     {motifs.map((mo) => {
@@ -2317,9 +2316,20 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                         </button>
                       );
                     })}
+                    {/* Temps partiel posé à la main (2026-12-15) : même jour « TP » que
+                        l'initialisation (placement.tp), PAS un motif de Param. RH. Sert à
+                        rétablir un TP effacé par erreur sur une semaine déjà initialisée. */}
+                    <button
+                      type="button"
+                      className={`pick-chip${cur === "TP" ? " on" : ""}`}
+                      title="Temps partiel (jour non travaillé du contrat) — pas un motif d'absence"
+                      style={{ borderColor: "#6366f1", background: cur === "TP" ? "#6366f1" : "#e0e7ff", color: cur === "TP" ? "#fff" : "#3730a3" }}
+                      onClick={() => choose("TP")}
+                    >
+                      TP
+                    </button>
                   </span>
                 </div>
-              )}
             </div>
           </div>
         );

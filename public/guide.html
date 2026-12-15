@@ -1084,7 +1084,10 @@
           <li><strong>Nom</strong> et <strong>période</strong> (calendrier, deux clics : début puis fin) ;</li>
           <li><strong>Service</strong>, <strong>Équipe</strong> et <strong>Contrat</strong> (CDI, intérim…, le contrat en cours de la personne), en boutons avec le nombre d'absences ;</li>
           <li><strong>Motif</strong>, en pastilles de couleur : on peut en cocher plusieurs. Exemple utile : le motif
-            « congé en attente » pour voir toutes les demandes qu'un responsable doit encore valider.</li>
+            « congé en attente » pour voir toutes les demandes qu'un responsable doit encore valider. La pastille
+            <strong>Temps partiel</strong> ajoute les jours « TP » posés au Planning (semaines initialisées ou TP ajoutés à la
+            main) : cochée avec les motifs d'absence, elle montre qui ne sera pas là. Ces lignes sont en lecture seule
+            (on les change au Planning) ; un TP calculé d'une semaine pas encore initialisée n'y figure pas.</li>
         </ul>
         <p>
           Ctrl+clic sur un service, une équipe ou un contrat en ajoute plusieurs. L'<strong>imprimante</strong>, à droite sur la ligne de
@@ -1419,7 +1422,7 @@
               <tr><td><span style="background:#fffbeb;color:#92400e;padding:1px 6px;border-radius:4px">fond jaune</span></td><td><strong>Sur-effectif</strong> : plus de personnes que l'effectif requis sur ce poste ce jour (texte marron).</td></tr>
               <tr><td><span style="color:#dc2626;font-weight:800">✕</span> petite croix rouge</td><td><strong>Restriction</strong> médicale ou physique sur ce poste.</td></tr>
               <tr><td>couleur du motif</td><td>Une <strong>absence</strong> (CP, maladie, formation…), avec la couleur choisie dans Param. RH.</td></tr>
-              <tr><td><span style="background:#e0e7ff;color:#3730a3;padding:1px 6px;border-radius:4px">TP</span> violet</td><td><strong>Temps partiel</strong> : journée non travaillée. Calculé, ou posé par le pré-remplissage (et alors déplaçable).</td></tr>
+              <tr><td><span style="background:#e0e7ff;color:#3730a3;padding:1px 6px;border-radius:4px">TP</span> violet</td><td><strong>Temps partiel</strong> : journée non travaillée. Calculé, ou posé par le pré-remplissage (et alors déplaçable). Un TP effacé par erreur se remet par la puce « TP » du clic sur la case (ce n'est pas un motif d'absence de Param. RH).</td></tr>
               <tr><td><span style="background:#f1f5f9;color:#94a3b8;padding:1px 6px;border-radius:4px">·</span> gris</td><td><strong>Hors effectif</strong> : aucun contrat ce jour-là (avant l'arrivée, après le départ, entre deux missions).</td></tr>
               <tr><td>« → Après-midi »</td><td>La personne est déjà placée sur <strong>un autre quart</strong> ce jour-là (l'info-bulle donne le poste).</td></tr>
               <tr><td>🕐</td><td>Un <strong>horaire spécifique</strong> ou un commentaire est posé ce jour-là.</td></tr>
@@ -1433,7 +1436,7 @@
         <h3>Saisir</h3>
         <figure class="shot">
           <a href="guide/planning-case.jpg" target="_blank" rel="noopener" title="Ouvrir la capture en taille réelle"><img src="guide/planning-case.jpg" alt="Menu d'une case du Planning" loading="lazy"></a>
-          <figcaption>Le clic sur une case : les postes ouverts ce jour, groupés par ligne (cadre vert = la personne y est compétente), « Voir tous » pour les autres, « ✕ Effacer », et à droite les motifs d'absence. Le « » » au coin de la case recopie sur la suite de la semaine.</figcaption>
+          <figcaption>Le clic sur une case : les postes ouverts ce jour, groupés par ligne (cadre vert = la personne y est compétente), « Voir tous » pour les autres, « ✕ Effacer », et à droite les motifs d'absence, suivis de la puce violette « TP ». Le « » » au coin de la case recopie sur la suite de la semaine.</figcaption>
         </figure>
         <ul>
           <li><strong>Clic sur une case</strong> : une petite fenêtre propose les postes ouverts ce jour-là, d'abord ceux où la

@@ -17,6 +17,13 @@ type Motif = { id: string; code_court: string; libelle: string; couleur: string;
 // Période affichée : reconstruite server-side depuis les jours (cf. page.tsx).
 // `absence_id` non nul = période déclarée (éditable en place) ; null = jours
 // saisis au planning (le crayon la re-déclare, la corbeille les libère).
+// Temps partiel (2026-12-15) : les jours « TP » du Planning (placement.tp) sont
+// listés comme une période de motif `MOTIF_TP`, en LECTURE SEULE. Ce n'est pas
+// un motif de Param. RH : il n'existe que dans cet écran (filtre, puce) et n'est
+// jamais proposé à la saisie d'une absence.
+export const MOTIF_TP = "TP";
+const MOTIF_TP_VUE: Motif = { id: MOTIF_TP, code_court: "TP", libelle: "Temps partiel", couleur: "#e0e7ff", couleur_texte: "#3730a3" };
+
 export type PeriodeVue = {
   key: string;
   personne_id: string;
@@ -114,7 +121,9 @@ export default function AbsencesEditor({
   const [fNom, _setFNom] = useState(nomInit);
   const [fAtelier, _setFAtelier] = useState(atelierInit);
   // Motifs : plusieurs à la fois (ex. maladie + accident du travail), ?motif=a,b.
-  const [fMotifs, _setFMotifs] = useState<string[]>(() => motifInit.filter((id) => motifs.some((m) => m.id === id)));
+  // Motifs du filtre et des puces : ceux de Param. RH + le temps partiel (lecture seule).
+  const motifsVue = useMemo(() => [...motifs, MOTIF_TP_VUE], [motifs]);
+  const [fMotifs, _setFMotifs] = useState<string[]>(() => motifInit.filter((id) => id === MOTIF_TP || motifs.some((m) => m.id === id)));
   const [fDu, setFDu] = useState("");
   const [fAu, setFAu] = useState("");
   const [fEquipe, _setFEquipe] = useState(equipeInit);
@@ -176,7 +185,7 @@ export default function AbsencesEditor({
   // dessous, et on borne la gauche pour ne pas déborder de l'écran.
   const [popAnchor, setPopAnchor] = useState<{ top: number; left: number; width: number } | null>(null);
   const persById = useMemo(() => new Map(personnes.map((p) => [p.id, p])), [personnes]);
-  const motifById = useMemo(() => new Map(motifs.map((m) => [m.id, m])), [motifs]);
+  const motifById = useMemo(() => new Map(motifsVue.map((m) => [m.id, m])), [motifsVue]);
 
   const openPop = (type: "personne" | "motif" | "cal", e: React.MouseEvent) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -470,7 +479,7 @@ export default function AbsencesEditor({
     fAtelier ? `Service ${noms(fAtelier, ateliers, (a) => a.id, (a) => a.nom)}` : "Tous services",
     fEquipe ? `Équipe ${noms(fEquipe, equipes, (e) => e.id, (e) => e.nom)}` : "",
     fContrat ? `Contrat ${noms(fContrat, contrats, (c) => c.code, (c) => c.libelle)}` : "",
-    fMotifs.length ? `Motif ${noms(ecrireListe(fMotifs), motifs, (m) => m.id, (m) => m.libelle)}` : "",
+    fMotifs.length ? `Motif ${noms(ecrireListe(fMotifs), motifsVue, (m) => m.id, (m) => m.libelle)}` : "",
     fDu || fAu ? `Période ${fDu ? fmtDate(fDu) : "…"} → ${fAu ? fmtDate(fAu) : "…"}` : "",
   ].filter(Boolean).join(" · ");
   const editionImpr = new Date().toLocaleDateString("fr-FR");
@@ -582,7 +591,7 @@ export default function AbsencesEditor({
         {/* Motifs : pastilles de leur couleur, plusieurs à la fois. */}
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           <span className="muted" style={{ fontSize: 13, minWidth: 54 }}>Motif</span>
-          {motifs
+          {motifsVue
             .filter((m) => (parMotif.get(m.id) ?? 0) > 0 || fMotifs.includes(m.id))
             .map((m) => {
               const actif = fMotifs.includes(m.id);
@@ -676,7 +685,7 @@ export default function AbsencesEditor({
                 <tr key={a.key}>
                   <td style={cellStyle}>{a.label}</td>
                   <td style={cellStyle}><MotifChip id={a.motif_absence_id} /></td>
-                  <td style={{ ...cellStyle, whiteSpace: "nowrap" }} title={a.declaree ? "Période déclarée" : "Saisie au planning, jour par jour"}>
+                  <td style={{ ...cellStyle, whiteSpace: "nowrap" }} title={a.motif_absence_id === MOTIF_TP ? "Temps partiel posé au Planning (à modifier au Planning)" : a.declaree ? "Période déclarée" : "Saisie au planning, jour par jour"}>
                     {a.debut === a.fin ? fmtDate(a.debut) : `${fmtDate(a.debut)} → ${fmtDate(a.fin)}`}
                   </td>
                   <td style={{ ...cellStyle, textAlign: "right" }}>{a.jours}</td>
@@ -684,7 +693,7 @@ export default function AbsencesEditor({
                     {a.commentaire || (a.declaree ? "—" : "")}
                   </td>
                   <td className="noprint" style={{ ...cellStyle, textAlign: "right", whiteSpace: "nowrap" }}>
-                    {canEdit && (
+                    {canEdit && a.motif_absence_id !== MOTIF_TP && (
                       <>
                         <button type="button" className="iconbtn edit" onClick={() => commencerEdition(a)} title={a.absence_id ? "Modifier" : "Modifier (re-déclare la période)"}><EditIcon /></button>
                         <button type="button" className="iconbtn del" onClick={() => supprimer(a)} title="Supprimer"><TrashIcon /></button>

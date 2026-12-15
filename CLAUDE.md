@@ -508,7 +508,9 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   depuis les jours ; édition inline ; filtres synchronisés à l'URL — nom, période, **Service**
   et **Équipe** en boutons avec compteurs, **Contrat** (`?contrat=<code>`, reflet `personne.type_contrat`, 2026-12-10), **Motif** en pastilles (plusieurs, `motif=a,b`) ;
   **imprimante** (2026-12-11 : liste filtrée, A4 portrait par page nommée `absA4P` posée sur <body>, `print-flow` contre la page blanche, filtres en tête, colonne d'actions masquée, Commentaire bornée) ;
-  chaque compteur tient compte des autres filtres. **Historique** (2026-10-16) : par défaut les
+  chaque compteur tient compte des autres filtres. **Temps partiels** (2026-12-15) : jours `placement.tp` listés sous le pseudo-motif
+  `MOTIF_TP` (pastille « Temps partiel », allumée par défaut), lecture seule, jamais un motif de Param. RH ; au Planning, puce « TP »
+  du clic sur une case (`value: "TP"` de `/cell`) pour remettre un TP effacé. **Historique** (2026-10-16) : par défaut les
   périodes terminées depuis < 12 mois ou à venir (`?historique=tout` pour tout) ; une absence en
   cours à la limite est reconstituée en entier (passé relu pour ces seules personnes).
 - **Bilans** (`src/app/bilans/`, liste `src/lib/bilans-rapports.ts`) : Cockpit + rapports
