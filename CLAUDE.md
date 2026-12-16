@@ -270,7 +270,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   volontairement hors numéro).
 - **Copie** (Placement) : postes du quart affiché, tout le site ; **ne touche jamais une
   ligne sans poste** du jour cible (absence, NT, TP). « Compléter » saute aussi les déjà
-  placés ; « Écraser les affectations » ne supprime personne.
+  placés ; « Écraser les affectations » ne supprime personne. Quart cible **fermé par l'ordo** ce jour-là (`jour_quart.actif = false`, 2026-12-16) : copie refusée en 422 avant toute écriture.
 - **Coupure de 11 h** (2026-12-08, règles pures `src/lib/coupure.ts`, lectures `src/lib/coupure-data.ts`) :
   repos RÉEL entre la fin d'une période travaillée et le début de la suivante (week-end compris : vendredi soir
   → lundi = rien) ; seuls la veille et le lendemain sont comparés. Période = horaire affiché d'un poste

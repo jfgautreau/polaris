@@ -44,6 +44,25 @@ async function traiterPOST(req: NextRequest) {
   // Repli des placements historiques sans `quart_code` (cf. src/lib/quarts.ts).
   const quarts = await getQuartsC();
 
+  // Quart fermé par l'ordo le jour cible (jour_quart.actif = false, 2026-12-16) :
+  // aucune affectation n'y est copiée, refus avant toute écriture. Semaine non
+  // initialisée (aucune ligne) : permis comme avant. Une ligne fermée ne bloque rien.
+  const { data: jqCible, error: eJq } = await supabase
+    .from("jour_quart")
+    .select("actif")
+    .eq("site_id", profile.siteId)
+    .eq("jour", cible)
+    .eq("quart_code", quart)
+    .maybeSingle<{ actif: boolean }>();
+  if (eJq) return NextResponse.json({ error: `Vérification impossible (quart) : ${eJq.message}` }, { status: 403 });
+  if (jqCible?.actif === false) {
+    const libelle = quarts.find((q) => q.code === quart)?.libelle ?? quart;
+    return NextResponse.json(
+      { error: `Copie impossible : le quart ${libelle} est fermé ce jour-là par l'ordonnancement.`, quartFerme: true },
+      { status: 422 },
+    );
+  }
+
   // Placements sur poste du quart, jour source.
   // `numero_rotation` fait partie de la copie : la place occupee dans le poste
   // est une donnee du plan, pas un detail d'affichage. Cette route ayant ete
