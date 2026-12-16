@@ -255,7 +255,9 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   `/api/placement/prefill`) : TP matérialisés **puis** postes fixes, lundi→vendredi, sans
   jamais écraser (`ignoreDuplicates`). **Une seule fois par semaine** (0104, 2026-12-14) :
   `tp_charge.prefill_le` posé par le mode semaine (pas par le mode jour du Placement) → 409 au
-  relancement, bouton « Semaine initialisée » grisé. Quart d'un titulaire = `quartPourPosteFixe` :
+  relancement, bouton « Semaine initialisée » grisé. **Quart fermé par l'ordo** (`jour_quart.actif = false`,
+  2026-12-16) : aucun poste fixe n'y est posé (semaine ET jour), signalé (`quartsFermes`) ; le TP est posé quand
+  même ; une ligne fermée (`ouverture_quart`) ne bloque rien. Quart d'un titulaire = `quartPourPosteFixe` :
   quart de l'équipe s'il fait partie du cycle du poste ; Journée pour un poste de Journée
   seule ; sinon **non placé et signalé** (`nonPlaces`, affiché dans l'alerte). Affectation
   automatique : ne force jamais une habilitation manquante (non placé). **Poste numéroté**

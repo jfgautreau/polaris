@@ -365,6 +365,22 @@ async function traiterPOST(req: NextRequest) {
       return habValable({ expiration: exp });
     });
 
+  // Quarts fermés par l'ordo (jour_quart.actif = false, 2026-12-16) : aucun poste
+  // fixe n'y est posé. Une semaine non initialisée (aucune ligne) reste permise,
+  // comme avant. Le TP, qui ne porte pas de quart, est posé quand même.
+  // 7 jours × quarts du site par semaine : bien moins de 1000 lignes.
+  const { data: jqD, error: jqErr } = await supabase
+    .from("jour_quart")
+    .select("jour, quart_code")
+    .eq("site_id", siteId)
+    .eq("actif", false)
+    .in("jour", allIsos)
+    .returns<{ jour: string; quart_code: string }[]>();
+  if (jqErr) return NextResponse.json({ error: `jour_quart: ${jqErr.message}` }, { status: 500 });
+  const quartFerme = new Set((jqD ?? []).map((r) => `${r.quart_code}:${r.jour}`));
+  // Jours écartés pour cette raison : « quart:jour » -> nombre de titulaires.
+  const fermesSautes = new Map<string, number>();
+
   // Construire les lignes postes fixes.
   const posteRows: Record<string, unknown>[] = [];
   // Titulaires NON placés faute de quart compatible avec le cycle du poste : une
@@ -390,6 +406,10 @@ async function traiterPOST(req: NextRequest) {
       for (const iso of sem.isosOuvres) {
         if (occ.has(`${p.id}:${iso}`)) continue;
         if (!dansEffectif(p.id, iso)) continue;
+        if (quartFerme.has(`${q}:${iso}`)) {
+          fermesSautes.set(`${q}:${iso}`, (fermesSautes.get(`${q}:${iso}`) ?? 0) + 1);
+          continue;
+        }
         occ.add(`${p.id}:${iso}`);
         posteRows.push({
           personne_id: p.id,
@@ -636,6 +656,13 @@ async function traiterPOST(req: NextRequest) {
     fixe: posteRows.length,
     nonPlaces,
     coupures,
+    // Jours × quarts fermés par l'ordo où des titulaires n'ont pas été posés.
+    quartsFermes: [...fermesSautes]
+      .map(([k, n]) => {
+        const [quart, jour] = [k.slice(0, k.lastIndexOf(":")), k.slice(k.lastIndexOf(":") + 1)];
+        return { jour, quart: libelleQuart(quart), n };
+      })
+      .sort((a, b) => a.jour.localeCompare(b.jour) || a.quart.localeCompare(b.quart)),
     numerotes,
     completes: majNumeros.reduce((n, m) => n + m.jours.length, 0),
     sansNumero,

@@ -16,6 +16,7 @@ type ReponsePrefill = {
   completes?: number;
   sansNumero?: NonPlace[];
   coupures?: NonPlace[];
+  quartsFermes?: { jour: string; quart: string; n: number }[];
   site?: string;
   marqueur?: string;
   error?: string;
@@ -40,6 +41,19 @@ const texteSansNumero = (sn: NonPlace[] | undefined): string =>
 const texteCoupures = (c: NonPlace[] | undefined): string =>
   c && c.length
     ? "\n\nNon placé(s) — coupure de 11 h non respectée :\n" + c.map((n) => `• ${n.personne} — ${n.poste} : ${n.raison}`).join("\n")
+    : "";
+
+// Postes fixes non posés : le quart était fermé ce jour-là par l'ordo (2026-12-16).
+const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+const texteQuartsFermes = (qf: ReponsePrefill["quartsFermes"]): string =>
+  qf && qf.length
+    ? "\n\nNon placé(s) — quart fermé par l'ordo ce jour-là :\n" +
+      qf
+        .map((x) => {
+          const d = new Date(`${x.jour}T00:00:00`);
+          return `• ${JOURS[d.getDay()]} ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} — ${x.quart} : ${x.n} titulaire(s)`;
+        })
+        .join("\n")
     : "";
 
 // `reseau` : la requête n'a pas abouti (exception) ; sinon `ok` + corps décodé.
@@ -100,7 +114,7 @@ function traiterReponse(r: Envoi, sujet: string, jourSeul: boolean): "erreur" | 
     window.alert(`Chargement impossible : ${j.error ?? "erreur inconnue"}`);
     return "erreur";
   }
-  const alertes = texteNonPlaces(j.nonPlaces) + texteCoupures(j.coupures) + texteSansNumero(j.sansNumero);
+  const alertes = texteNonPlaces(j.nonPlaces) + texteQuartsFermes(j.quartsFermes) + texteCoupures(j.coupures) + texteSansNumero(j.sansNumero);
   const completes = j.completes ?? 0;
   if ((j.crees ?? 0) === 0 && completes === 0) {
     // Rien créé : on explique pourquoi (souvent : cases déjà remplies).
