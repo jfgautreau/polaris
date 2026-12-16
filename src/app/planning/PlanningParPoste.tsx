@@ -26,7 +26,9 @@ import s from "./parposte.module.css";
 // NT ou un TP n'est jamais remplacé depuis cette vue (la case de la personne n'y
 // est pas visible), et un retrait ne supprime que le placement sur ce poste.
 
-type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; closed?: boolean; wi: number; quart: string };
+// closed = semaine non initialisée ; ferme = quart fermé par l'ordo (2026-12-16) : les
+// placés restent visibles « à réaffecter » (retirer / déplacer), aucune nouvelle place.
+type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; closed?: boolean; ferme?: boolean; wi: number; quart: string };
 type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; monday: string };
 type PostePP = {
   id: string;
@@ -114,7 +116,7 @@ function colonneSous(x: number, cols: { l: number; r: number }[]): number {
   return k;
 }
 type Confirmation = { titre: string; lignes: string[]; bouton: string; alerte: boolean; action: () => void };
-type Segment = { d: number; span: number; type: "pers" | "vide" | "fermeOrdo" | "jourFerme" | "blanc"; pid: string | null };
+type Segment = { d: number; span: number; type: "pers" | "vide" | "fermeOrdo" | "jourFerme" | "quartFerme" | "blanc"; pid: string | null };
 
 export default function PlanningParPoste({
   days,
@@ -449,6 +451,7 @@ export default function PlanningParPoste({
     if (days[d].closed) return "jour sans production";
     const v = vals[cle(pid, days[d].iso)];
     if (v === posteId) return null;
+    if (days[d].ferme) return "quart fermé par l'ordo";
     const ind = indispo(pid, d);
     if (ind) return ind;
     if (isPoste(v) && v && !estAttente(v)) return `déjà sur ${nomPoste(v)}`;
@@ -745,8 +748,11 @@ export default function PlanningParPoste({
       const pid = rg.jours[d];
       let e = d;
       if (pid) {
-        while (e + 1 < days.length && days[e + 1].wi === days[d].wi && !days[e + 1].closed && rg.jours[e + 1] === pid) e += 1;
+        while (e + 1 < days.length && days[e + 1].wi === days[d].wi && !days[e + 1].closed && !!days[e + 1].ferme === !!days[d].ferme && rg.jours[e + 1] === pid) e += 1;
         out.push({ d, span: e - d + 1, type: "pers", pid });
+      } else if (days[d].ferme) {
+        while (e + 1 < days.length && days[e + 1].wi === days[d].wi && days[e + 1].ferme && !rg.jours[e + 1]) e += 1;
+        out.push({ d, span: e - d + 1, type: "quartFerme", pid: null });
       } else if (rg.sur) {
         out.push({ d, span: 1, type: "blanc", pid: null });
       } else if (!ligneOuverte(ligneId, d)) {
@@ -768,6 +774,8 @@ export default function PlanningParPoste({
     const pid = seg.pid ?? "";
     const pers = persById.get(pid);
     const manque = !po.attente && habManquantes(pid, po.id).length > 0;
+    // Quart fermé par l'ordo ce jour-là : à réaffecter (retirer ou déplacer).
+    const aReaffecter = !!days[seg.d].ferme;
     const repere = recherche !== "" && !!pers && norm(pers.label).includes(recherche);
     const mobile = peutEcrire && !!pers?.editable && !po.attente;
     const classes = [
@@ -776,12 +784,13 @@ export default function PlanningParPoste({
       rg.sur && !po.attente ? s.surnombre : "",
       po.attente ? s.attente : "",
       manque ? s.habManque : "",
+      aReaffecter ? s.aReaffecter : "",
       repere ? s.reperee : "",
       recherche !== "" && !repere ? s.estompee : "",
     ]
       .filter(Boolean)
       .join(" ");
-    const titre = `${pers?.label ?? "?"}${po.titulaires.includes(pid) ? " · titulaire" : ""}${manque ? ` · sans ${habManquantes(pid, po.id).join(", ")}` : ""}${mobile ? " — clic : bouger · glisser : déplacer · bords : durée" : ""}`;
+    const titre = `${pers?.label ?? "?"}${po.titulaires.includes(pid) ? " · titulaire" : ""}${manque ? ` · sans ${habManquantes(pid, po.id).join(", ")}` : ""}${aReaffecter ? " · ⛔ quart fermé par l'ordo : à réaffecter" : ""}${mobile ? " — clic : bouger · glisser : déplacer · bords : durée" : ""}`;
     return (
       <div
         role="button"
@@ -797,6 +806,7 @@ export default function PlanningParPoste({
       >
         <span className={s.nom}>{pers?.court ?? "?"}</span>
         {manque && <span className={s.drapeau}>hab.</span>}
+        {aReaffecter && <span className={s.drapeau}>⛔</span>}
         {mobile && (
           <>
             <span
@@ -822,6 +832,8 @@ export default function PlanningParPoste({
     segmentsDe(rg, ligneId).map((seg) => {
       const sep = days[seg.d].firstOfWeek ? ` ${s.sep}` : "";
       if (seg.type === "jourFerme") return <td key={seg.d} className={`${s.jourFermeCase}${sep}`} />;
+      if (seg.type === "quartFerme")
+        return <td key={seg.d} colSpan={seg.span} className={`${s.quartFermeCase}${sep}`} title="Quart fermé par l'ordo ce jour-là : aucune place à pourvoir" />;
       if (seg.type === "blanc") return <td key={seg.d} className={`${s.case}${sep}`} />;
       if (seg.type === "pers")
         return (
@@ -858,6 +870,13 @@ export default function PlanningParPoste({
       );
     });
 
+  const aReaffecterJour = days.map((d, i) => {
+    if (!d.ferme) return 0;
+    let n = 0;
+    for (const rgs of rangees.values()) for (const r of rgs) if (r.jours[i]) n += 1;
+    return n;
+  });
+
   const enteteJours = (
     <>
       <tr>
@@ -874,10 +893,15 @@ export default function PlanningParPoste({
           <th
             key={d.iso}
             data-d={i}
-            className={`${s.hJour}${d.firstOfWeek ? ` ${s.sep}` : ""}${d.closed ? ` ${s.jourFerme}` : d.iso === todayIso ? ` ${s.jourAuj}` : ""}`}
-            title={d.closed ? "Jour sans production sur ce quart" : undefined}
+            className={`${s.hJour}${d.firstOfWeek ? ` ${s.sep}` : ""}${d.closed ? ` ${s.jourFerme}` : d.ferme ? ` ${s.quartFermeJour}` : d.iso === todayIso ? ` ${s.jourAuj}` : ""}`}
+            title={d.closed ? "Jour sans production sur ce quart" : d.ferme ? "Quart fermé par l'ordo ce jour-là" : undefined}
           >
             {d.nom.slice(0, 2)} <span className="muted" style={{ fontWeight: 400 }}>{d.num}</span>
+            {d.ferme && aReaffecterJour[i] > 0 && (
+              <span className={`alert-pill ferme ${s.pastilleFerme}`} title={`Quart fermé par l'ordo : ${aReaffecterJour[i]} à réaffecter`}>
+                ⛔ {aReaffecterJour[i]}
+              </span>
+            )}
           </th>
         ))}
       </tr>
@@ -1046,7 +1070,7 @@ export default function PlanningParPoste({
                             )}
                             {days.map((d, i) => (
                               <td key={d.iso} className={`${d.closed ? s.jourFermeCase : ""}${d.firstOfWeek ? ` ${s.sep}` : ""}`}>
-                                {!d.closed && peutEcrire && (
+                                {!d.closed && !d.ferme && peutEcrire && (
                                   <button type="button" className={s.ajouter} title="Placer une personne en surnombre" onClick={() => ouvrirChoix(po.id, "nouvelle", i, null)}>
                                     + ajouter
                                   </button>

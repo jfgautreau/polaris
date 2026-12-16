@@ -222,6 +222,11 @@
   cursor: pointer;
 }
 .jourFermeCase { background: #f1f5f9; }
+/* Quart fermé par l'ordo (2026-12-16) : colonne hachurée, placés à réaffecter. */
+.quartFermeCase { background: repeating-linear-gradient(135deg, #f8fafc 0 6px, #e8edf3 6px 12px); }
+.quartFermeJour { background: repeating-linear-gradient(135deg, #f8fafc 0 6px, #e8edf3 6px 12px) !important; }
+.aReaffecter { background: #ffedd5 !important; color: #9a3412 !important; outline: 2px dashed #ea580c; outline-offset: -2px; }
+.pastilleFerme { margin: 0 0 0 3px; padding: 0 5px; font-size: 10px; line-height: 1.3; cursor: default; display: inline-block; }
 
 .ajout td { height: 18px; border-bottom: 1px solid #cbd5e1; }
 .ajouter {

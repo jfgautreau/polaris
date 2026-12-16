@@ -164,7 +164,7 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
     2026-12-16) ⇒ au Planning Par nom la colonne reste visible, hachurée et saisissable (retirer, déplacer,
     absence, NT, TP) ; les postes déjà posés sont « à réaffecter » (fond orange, pointillés), pastille ⛔ dans
     l'en-tête du jour et la ligne Alertes (surlignage) ; **aucun nouveau poste** : `/cell` et `/move` refusent en
-    422 (`quartFerme` de `controlesPlacement`, `MSG_QUART_FERME`). La vue Par poste le traite encore en jour fermé.
+    422 (`quartFerme` de `controlesPlacement`, `MSG_QUART_FERME`). Vue Par poste (même jour) : colonne hachurée, barres des placés orange « à réaffecter » (retirer / déplacer), aucune place à pourvoir ni ajout, pastille ⛔ dans l'en-tête.
   - `ouverture_quart` = **besoin** : `ouverte = false` ⇒ besoin 0, la ligne **reste visible
     et plaçable** (tuile « X/0 · fermée par ordo »).
   - Fermer un quart / réinitialiser une semaine portant des affectations → 409

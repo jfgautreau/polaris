@@ -1071,9 +1071,7 @@ export default async function PlanningPage({
     const quartLibelle: Record<string, string> = {};
     for (const q of quarts) quartLibelle[q.code] = q.libelle;
     parPoste = {
-      // Vue Par poste : un quart fermé par l'ordo reste un jour fermé (la
-      // réaffectation des placés se fait dans la vue Par nom).
-      days: days.map(({ ferme, ...d }) => ({ ...d, closed: d.closed || ferme })),
+      days,
       weekBlocks,
       todayIso: isoDate(new Date()),
       quart,
