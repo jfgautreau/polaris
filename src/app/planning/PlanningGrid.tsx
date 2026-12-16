@@ -15,6 +15,7 @@ import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type Cas
 import { postesProposes, type OptionPosteFormation } from "@/lib/formation-poste";
 import { finSuggeree } from "@/lib/pendule-fin";
 import LegendePlanning from "./LegendePlanning";
+import { CHANGEMENT_QUART_VIDE, optionsQuart, type ChangementQuart } from "@/lib/changement-quart";
 import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
@@ -687,8 +688,9 @@ export default function PlanningGrid({
   habPoste = {},
   habComp = {},
   habPers = {},
-  otherByCell = {},
-  otherPosteByCell = {},
+  otherByCell: otherByCellInit = {},
+  otherPosteByCell: otherPosteByCellInit = {},
+  changementQuart = CHANGEMENT_QUART_VIDE,
   tpBlocked = {},
   horsEffectif = {},
   quartLabel = {},
@@ -741,6 +743,8 @@ export default function PlanningGrid({
   habPers?: Record<string, string>; // `${personne}:${habilitation}` -> echeance ("" = sans echeance)
   otherByCell?: Record<string, string>;
   otherPosteByCell?: Record<string, string>; // nom complet du poste occupe sur cet autre quart
+  /** Changer le quart d'une affectation depuis le panneau de la case (2026-12-16). */
+  changementQuart?: ChangementQuart;
   tpBlocked?: Record<string, boolean>;
   // Case ou la personne n'est pas dans l'effectif ce jour-la (avant arrivee,
   // apres depart, trou entre deux contrats — cf. cycle de vie 0049/0050).
@@ -768,6 +772,9 @@ export default function PlanningGrid({
 }) {
   "use memo"; // React Compiler (mode opt-in, cf. next.config.ts)
   const [vals, setVals] = useState<Record<string, string>>(initial);
+  // Placés sur un autre quart ce jour-là : état local, mis à jour par « Changer de quart ».
+  const [otherByCell, setOtherByCell] = useState<Record<string, string>>(otherByCellInit);
+  const [otherPosteByCell, setOtherPosteByCell] = useState<Record<string, string>>(otherPosteByCellInit);
   const [saving, setSaving] = useState<"idle" | "saving" | "saved" | "error">("idle");
   // Compte rendu bref de la dernière recopie (» d'une personne ou d'un jour).
   // (Bouton » d'un jour : visible dès qu'une personne affichée est modifiable.)
@@ -1272,6 +1279,48 @@ export default function PlanningGrid({
         return;
       }
       setSaving("error");
+    }
+    setTimeout(() => setSaving("idle"), 1200);
+  }
+
+  // Changer de quart (2026-12-16) : même poste, même jour, autre quart, en UNE
+  // écriture (`remplacer: true`, cf. /api/placement/cell). La case passe « en
+  // <quart> » (grisée) ; refus serveur (cycle, quart fermé, coupure 11 h…) = retour
+  // à l'état d'avant + message. Pas de `numero` : 1re place libre sur le quart visé.
+  async function changerQuart(pid: string, iso: string, equipe_id: string | null, poste: string, cible: string, libelle: string) {
+    const k = key(pid, iso);
+    const prevAutre = otherByCell[k];
+    const prevPoste = otherPosteByCell[k];
+    setVals((s) => ({ ...s, [k]: "" }));
+    setOtherByCell((s) => ({ ...s, [k]: cible }));
+    setOtherPosteByCell((s) => ({ ...s, [k]: posteTitreAll[poste] ?? posteLabelAll[poste] ?? "" }));
+    setSaving("saving");
+    const r = await envoyerCase({ personne_id: pid, jour: iso, equipe_id, value: poste, quart: cible, remplacer: true });
+    if (r.ok) {
+      setSaving("saved");
+      annoncer(`${persById.get(pid)?.label ?? "La personne"} passe en ${libelle} le ${jourLong(iso)}, poste gardé.`, 6000);
+    } else {
+      setVals((s) => ({ ...s, [k]: poste }));
+      setOtherByCell((s) => {
+        const c = { ...s };
+        if (prevAutre) c[k] = prevAutre;
+        else delete c[k];
+        return c;
+      });
+      setOtherPosteByCell((s) => {
+        const c = { ...s };
+        if (prevPoste) c[k] = prevPoste;
+        else delete c[k];
+        return c;
+      });
+      setSaving("idle");
+      const msg = r.refus
+        ? `Changement de quart refusé : habilitation manquante sur ce poste (${r.refus.manquantes.join(", ")}).`
+        : r.message
+          ? `Changement de quart refusé : ${r.message}`
+          : "Changement de quart impossible : rien n'a été enregistré.";
+      annoncer(msg, 9000);
+      return;
     }
     setTimeout(() => setSaving("idle"), 1200);
   }
@@ -2221,6 +2270,9 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
           if (editable && isFormation(value)) openExc(pid, iso);
         };
         const curClosed = isPoste(cur) && !oset.has(pickPosteLigne[cur] ?? "");
+        // Changer de quart (2026-12-16) : seulement pour un poste déjà posé.
+        const quartCase = quartParIso[pick.iso];
+        const optQuarts = editable && isPoste(cur) && changementQuart.quartsChoix.length > 1 ? optionsQuart(changementQuart, cur, pick.iso, quartCase) : [];
         const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
         const vh = typeof window !== "undefined" ? window.innerHeight : 800;
         // Le panneau s'ancre sur la case, mais il doit tenir EN ENTIER dans la
@@ -2254,6 +2306,28 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
             onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="cellpick-head">
+              {optQuarts.length > 0 && (
+                <span className="cellpick-quarts" role="group" aria-label="Changer de quart">
+                  <span className="cellpick-quarts-lib">Quart</span>
+                  {optQuarts.map((o) => (
+                    <button
+                      key={o.code}
+                      type="button"
+                      className={`cellpick-quart${o.actuel ? " on" : ""}`}
+                      disabled={o.actuel || !!o.raison}
+                      title={o.actuel ? "Quart actuel" : o.raison ? `${o.libelle} : ${o.raison}` : `Passer en ${o.libelle} ce jour-là, même poste`}
+                      onClick={() => {
+                        const pid = pick.pid, iso = pick.iso;
+                        setPick(null);
+                        void changerQuart(pid, iso, pick.eq, cur, o.code, o.libelle);
+                      }}
+                    >
+                      {o.actuel ? "● " : ""}
+                      {o.libelle}
+                    </button>
+                  ))}
+                </span>
+              )}
               {totalPostes > 0 && totalOK > 0 && (
                 <button
                   type="button"

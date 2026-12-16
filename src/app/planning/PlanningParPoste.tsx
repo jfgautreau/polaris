@@ -83,6 +83,8 @@ function texteRefus(r: { message: string; coupure?: DetailCoupure }, nom: string
   return `Coupure de 11 h : ${c.defauts.map((d) => phraseCoupure(nom, p, d, c.voisins)).join(" · ")}. Affectation refusée — changez l'horaire (pendule, vue Par nom) ou l'affectation voisine.`;
 }
 
+import { CHANGEMENT_QUART_VIDE, optionsQuart, type ChangementQuart } from "@/lib/changement-quart";
+
 const isPoste = (v: string | undefined) => !!v && v !== "X" && v !== "TP" && !v.startsWith("m:");
 const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const cle = (pid: string, iso: string) => `${pid}:${iso}`;
@@ -132,7 +134,8 @@ export default function PlanningParPoste({
   equipesQuart,
   vals: valsInitiales,
   numeros: numerosInitiaux,
-  otherByCell,
+  otherByCell: otherByCellInit,
+  changementQuart = CHANGEMENT_QUART_VIDE,
   tpBlocked,
   horsEffectif,
   motifs,
@@ -164,6 +167,8 @@ export default function PlanningParPoste({
   /** `${personne}:${jour}` -> numéro de rotation de la place occupée. */
   numeros: Record<string, string>;
   otherByCell: Record<string, string>;
+  /** Changer le quart d'une affectation depuis le menu de la barre (2026-12-16). */
+  changementQuart?: ChangementQuart;
   tpBlocked: Record<string, boolean>;
   horsEffectif: Record<string, boolean>;
   motifs: { id: string; code: string }[];
@@ -185,6 +190,8 @@ export default function PlanningParPoste({
   "use memo"; // React Compiler (mode opt-in, cf. next.config.ts)
   const [vals, setVals] = useState(valsInitiales);
   const [nums, setNums] = useState(numerosInitiaux);
+  // Placés sur un autre quart ce jour-là : état local, mis à jour par « Changer de quart ».
+  const [otherByCell, setOtherByCell] = useState(otherByCellInit);
   const [ouverts, setOuverts] = useState<string[]>([]);
   const [search, setSearchRaw] = useState(initialSearch);
   const [choix, setChoix] = useState<Choix | null>(null);
@@ -370,6 +377,28 @@ export default function PlanningParPoste({
     appliquerRetrait(pid, iso);
     if (annonce) setToast(`${court(pid)} retiré(e) de ${nomPoste(posteId)} le ${jourTxt(d)}.`);
     return true;
+  }
+
+  // Changer de quart (2026-12-16) : le jour cliqué passe sur le quart `cible`,
+  // même poste, en UNE écriture (`remplacer: true`) ; il quitte cette vue (case
+  // « déjà en <quart> »). Pas de `numero` : 1re place libre sur le quart visé.
+  async function changerQuart(pid: string, posteId: string, d: number, cible: string, libelle: string) {
+    const iso = days[d].iso;
+    setMenu(null);
+    setOccupe(true);
+    const r = await envoyer({ personne_id: pid, jour: iso, equipe_id: persById.get(pid)?.equipe_id ?? null, value: posteId, quart: cible, remplacer: true });
+    setOccupe(false);
+    if (!r.ok) {
+      setToast(
+        r.refus
+          ? `Changement de quart refusé : habilitation manquante sur ce poste (${r.refus.manquantes.join(", ")}).`
+          : `Changement de quart refusé : ${texteRefus(r, persById.get(pid)?.label ?? court(pid))}`,
+      );
+      return;
+    }
+    appliquerRetrait(pid, iso);
+    setOtherByCell((o) => ({ ...o, [cle(pid, iso)]: cible }));
+    setToast(`${court(pid)} passe en ${libelle} le ${jourTxt(d)} (${nomPoste(posteId)} gardé).`);
   }
 
   async function placer(op: { pid: string; posteId: string; d: number; numero: string | null; remplace: string | null }, forcer: boolean) {
@@ -1237,6 +1266,26 @@ export default function PlanningParPoste({
                   })}
                 </div>
               </div>
+              {changementQuart.quartsChoix.length > 1 && (
+                <div className={s.menuGroupe}>
+                  <div className={s.menuLabel}>Changer de quart ({jourTxt(menu.d)})</div>
+                  <div className={s.menuRang}>
+                    {optionsQuart(changementQuart, menu.posteId, days[menu.d].iso, quart).map((o) => (
+                      <button
+                        key={o.code}
+                        type="button"
+                        className={o.actuel ? s.menuJourIci : o.raison ? s.menuQuartOff : undefined}
+                        disabled={o.actuel || !!o.raison}
+                        title={o.actuel ? "Quart actuel" : o.raison ? `${o.libelle} : ${o.raison}` : `Passer en ${o.libelle} ce jour-là, même poste`}
+                        onClick={() => void changerQuart(menu.pid, menu.posteId, menu.d, o.code, o.libelle)}
+                      >
+                        {o.actuel ? "● " : ""}
+                        {o.libelle}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button type="button" onClick={() => ouvrirChoix(menu.posteId, menu.ri, menu.d, menu.pid)}>
                 Remplacer par…
               </button>

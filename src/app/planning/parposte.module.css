@@ -333,6 +333,8 @@
 .menu .menuRang button.menuJour { width: 34px; padding: 4px 0; text-align: center; }
 .menu .menuRang button.menuJourIci:disabled { background: #dbeafe; border-color: #60a5fa; color: #1e3a8a; font-weight: 700; }
 .menu button.menuDanger { color: #b91c1c; }
+/* Changer de quart : quart indisponible (hors cycle, fermé par l'ordo, sans production). */
+.menu .menuRang button.menuQuartOff:disabled { border-style: dashed; background: #f8fafc; }
 
 /* Panneau des candidats (dans une ModaleDeplacable). */
 .panneauTete { padding: 10px 14px 8px; border-bottom: 1px solid #eef0f3; cursor: move; }

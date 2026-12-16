@@ -468,7 +468,7 @@ export default async function PlanningPage({
     supabase
       .from("jour_quart")
       .select("jour, actif, quart_code")
-      .in("quart_code", quartsDistincts)
+      .in("quart_code", quartCodes)
       .in("jour", allIsos)
       .returns<{ jour: string; actif: boolean; quart_code: string }[]>(),
     // Objectif opérateurs saisi par la production à l’Ordonnancement (0103) :
@@ -488,6 +488,17 @@ export default async function PlanningPage({
   for (const r of ouv) if (r.quart_code === quartDuJour(r.jour)) ouvMap.set(`${r.jour}:${r.ligne_id}`, r.ouverte);
   const actMap = new Map<string, boolean>();
   for (const r of jq ?? []) if (r.quart_code === quartDuJour(r.jour)) actMap.set(r.jour, r.actif);
+  // Changer le quart d'une affectation (2026-12-16) : quarts du site, état de
+  // chaque quart chaque jour (« jour|quart » -> actif ; absent = non initialisé) et
+  // quarts où tourne chaque poste. Un quart où le poste ne tourne pas, fermé par
+  // l'ordo ou sans production ce jour-là est grisé ; le serveur le refuse aussi.
+  const quartsChoix = quarts.map((q) => ({ code: q.code, libelle: q.libelle }));
+  const etatQuart: Record<string, boolean> = {};
+  for (const r of jq ?? []) etatQuart[`${r.jour}|${r.quart_code}`] = r.actif;
+  const cycleQuarts: Record<string, string[]> = {};
+  for (const g of groupsAll)
+    for (const p of g.postes) cycleQuarts[p.id] = quartCodes.filter((q) => tourneSurQuart(pq, p.id, q, p.effectif_requis));
+  const changementQuart = { quartsChoix, etatQuart, cycleQuarts };
 
   const quartActif = (iso: string) => (actMap.has(iso) ? actMap.get(iso)! : false);
   const lineOpen = (iso: string, ligneId: string) =>
@@ -1109,6 +1120,7 @@ export default async function PlanningPage({
       vals: initial,
       numeros: numeroParCase,
       otherByCell,
+      changementQuart,
       tpBlocked,
       horsEffectif,
       motifs: motifs.map((m) => ({ id: m.id, code: m.code_court })),
@@ -1242,6 +1254,7 @@ export default async function PlanningPage({
           habPers={habPers}
           otherByCell={otherByCell}
           otherPosteByCell={otherPosteByCell}
+          changementQuart={changementQuart}
           tpBlocked={tpBlocked}
           horsEffectif={horsEffectif}
           quartLabel={quartLabel}

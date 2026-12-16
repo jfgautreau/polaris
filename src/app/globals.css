@@ -730,6 +730,27 @@ select.flat {
   cursor: pointer;
 }
 .cellpick-filter:hover { background: #e2e8f0; }
+/* Changer de quart (2026-12-16) : rangée en tête du panneau, quart actuel marqué ●,
+   quart indisponible (hors cycle, fermé par l'ordo, sans production) grisé. */
+.cellpick-quarts { display: flex; align-items: center; gap: 4px; margin-right: auto; flex-wrap: wrap; }
+.cellpick-quarts + .cellpick-filter { margin-right: 0; }
+.cellpick-quarts-lib { font-size: 10px; font-weight: 700; text-transform: uppercase; color: #475569; margin-right: 2px; }
+.cellpick-quart {
+  width: auto;
+  margin: 0;
+  padding: 1px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #1e3a8a;
+  background: #fff;
+  border: 1px solid #93c5fd;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.cellpick-quart:hover:not(:disabled) { background: #eff6ff; }
+.cellpick-quart.on { background: #dbeafe; border-color: #1e3a8a; cursor: default; }
+.cellpick-quart:disabled:not(.on) { color: #94a3b8; background: #f8fafc; border: 1px dashed #cbd5e1; cursor: not-allowed; }
 .cellpick-forced {
   font-size: 11px;
   font-weight: 600;
