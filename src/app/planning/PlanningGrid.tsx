@@ -19,7 +19,12 @@ import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type Defaut
 
 // `wi` : index de la semaine affichée (0..2) ; `quart` : quart affiché ce jour-là —
 // le même partout en « Suivre le quart », celui de l'équipe en « Suivre l'équipe ».
-type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; closed?: boolean; wi: number; quart: string };
+// closed = semaine non initialisée (colonne fusionnée « Jour sans production ») ;
+// ferme = quart fermé par l'ordo (2026-12-16) : colonne saisissable, postes déjà posés « à réaffecter ».
+// Fond d'une colonne de quart fermé par l'ordo (hachures grises).
+const FOND_FERME = "repeating-linear-gradient(135deg, #f8fafc 0 6px, #e8edf3 6px 12px)";
+type TypeSurlignage = "hc" | "over" | "coupure" | "ferme";
+type Jour = { iso: string; nom: string; num: string; firstOfWeek: boolean; closed?: boolean; ferme?: boolean; wi: number; quart: string };
 // `quart` : pastille de la semaine, posée seulement en « Suivre l'équipe ».
 type WeekBlock = { num: number; span: number; year: number; isCurrent: boolean; monday: string; initialisee?: boolean; quart?: { libelle: string; couleur: string | null } };
 type Poste = { id: string; nom: string; niveauMin: number; effectif: number; categorie?: string };
@@ -289,7 +294,7 @@ const LignePlanning = memo(function LignePlanning({
   overIso: string | null;
   excAtIso: string | null;
   draft: Brouillon | null;
-  highlight: { iso: string; type: "hc" | "over" | "coupure" } | null;
+  highlight: { iso: string; type: TypeSurlignage } | null;
   exc: Record<string, Exception>;
   todayIso: string;
   ctx: ContexteGrille;
@@ -340,6 +345,8 @@ const LignePlanning = memo(function LignePlanning({
         }
         const v = valeurs[i] ?? "";
         const alert = horsComp(ctx, pers.id, v);
+        // Quart fermé par l'ordo : un poste déjà posé est « à réaffecter ».
+        const aReaffecter = !!d.ferme && isPoste(v);
         // Placement force : habilitation exigee manquante ou perimee.
         const manque = habManque(ctx, pers.id, v);
         const overN = surEff[i] ?? "";
@@ -389,7 +396,7 @@ const LignePlanning = memo(function LignePlanning({
         // Coupure de 11 h : repérée au chargement ; tant que la case garde sa valeur.
         const coupureCase = ctx.coupure[kCell];
         const coupure = coupureCase && coupureCase.v === v ? coupureCase.texte : "";
-        const matchHi = !!hiActive && ((highlight!.type === "hc" && alert) || (highlight!.type === "over" && over) || (highlight!.type === "coupure" && coupure !== ""));
+        const matchHi = !!hiActive && ((highlight!.type === "hc" && alert) || (highlight!.type === "over" && over) || (highlight!.type === "coupure" && coupure !== "") || (highlight!.type === "ferme" && aReaffecter));
         const dimHi = !!hiActive && !matchHi;
         // Info-bulle de la case, calculée hors JSX : le React Compiler ne sait pas
         // (encore) analyser une expression « [ternaires…].join() || undefined ».
@@ -401,6 +408,7 @@ const LignePlanning = memo(function LignePlanning({
           manque.length ? `⚠ Placement forcé — habilitation manquante : ${manque.join(", ")}` : "",
           over ? `Sur-effectif (${overN}/${ctx.effectif[`${d.quart}:${v}`] ?? 0})` : "",
           coupure ? `⚠ Coupure de 11 h non respectée : ${coupure}` : "",
+          aReaffecter ? "⛔ Quart fermé par l'ordo ce jour-là : à réaffecter (retirer ou déplacer)" : d.ferme ? "Quart fermé par l'ordo : absence, NT ou TP possibles, pas de poste" : "",
           ...excInfo,
         ].filter(Boolean).join(" · ");
         return (
@@ -421,10 +429,14 @@ const LignePlanning = memo(function LignePlanning({
                 ? "#e0e7ff"
                 : ctx.motifColor[v]
                 ? ctx.motifColor[v]
+                : aReaffecter
+                ? "#ffedd5"
                 : alert || manque.length
                 ? "#fef2f2"
                 : over
                 ? "#fffbeb"
+                : d.ferme
+                ? FOND_FERME
                 : d.iso === todayIso
                 ? "#eff6ff"
                 : undefined,
@@ -432,8 +444,8 @@ const LignePlanning = memo(function LignePlanning({
               color: !hors && !vTP && !(tpb && !tpAbsence) && ctx.motifTexte[v] ? ctx.motifTexte[v] : undefined,
               padding: 0,
               position: "relative",
-              outline: isOver ? "2px dashed #4f46e5" : undefined,
-              outlineOffset: isOver ? -2 : undefined,
+              outline: isOver ? "2px dashed #4f46e5" : aReaffecter ? "2px dashed #ea580c" : undefined,
+              outlineOffset: isOver || aReaffecter ? -2 : undefined,
               // Coupure de 11 h non respectée : encadré orange intérieur.
               boxShadow: coupure ? "inset 0 0 0 2px #ea580c" : undefined,
               ...sep(d),
@@ -763,8 +775,8 @@ export default function PlanningGrid({
   // Semaine (lundi) dont le pré-remplissage « postes fixes » est en cours.
   const [prefillWk, setPrefillWk] = useState<string | null>(null);
   // Surlignage d'un type d'anomalie pour un jour donne (clic sur une puce d'en-tete).
-  const [highlight, setHighlight] = useState<{ iso: string; type: "hc" | "over" | "coupure" } | null>(null);
-  const toggleHi = (iso: string, type: "hc" | "over" | "coupure") =>
+  const [highlight, setHighlight] = useState<{ iso: string; type: TypeSurlignage } | null>(null);
+  const toggleHi = (iso: string, type: TypeSurlignage) =>
     setHighlight((h) => (h && h.iso === iso && h.type === type ? null : { iso, type }));
 
   // Horaires specifiques (exceptions) : etat local + popover d'edition par case.
@@ -1119,8 +1131,10 @@ export default function PlanningGrid({
     let present = 0;
     let alerts = 0;
     let coupures = 0;
+    let aReaffecter = 0;
     for (const pid of indicIds) {
       const v = vals[key(pid, d.iso)] ?? "";
+      if (d.ferme && isPoste(v)) aReaffecter++;
       // Coupure de 11 h (calcul serveur), tant que la case garde sa valeur.
       const cp = coupure[key(pid, d.iso)];
       if (v !== "" && cp && cp.v === v) coupures++;
@@ -1159,7 +1173,7 @@ export default function PlanningGrid({
     // le quart du jour, si sa ligne est ouverte.
     const choixPresent = bilanPoste ? counts[bilanPoste] ?? 0 : 0;
     const choixRequis = bilanPoste && openLines.has(posteLigne[bilanPoste] ?? "") ? effectif[`${d.quart}:${bilanPoste}`] ?? 0 : 0;
-    return { counts, present, alerts, coupures, overCount, catPresent, catRequis, sourceOp, choixPresent, choixRequis };
+    return { counts, present, alerts, coupures, aReaffecter, overCount, catPresent, catRequis, sourceOp, choixPresent, choixRequis };
   });
 
 
@@ -1793,12 +1807,23 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
           </tr>
           <tr>
             {days.map((d) => (
-              <th key={d.iso} style={{ textAlign: "center", padding: "2px 2px", position: "sticky", top: BANDE_H + 26, zIndex: 20, ...sep(d), borderBottom: "2px solid #94a3b8", background: d.closed ? "#f1f5f9" : isToday(d) ? "#dbeafe" : "#fff", color: d.closed ? "#94a3b8" : undefined }}>
+              <th key={d.iso} style={{ textAlign: "center", padding: "2px 2px", position: "sticky", top: BANDE_H + 26, zIndex: 20, ...sep(d), borderBottom: "2px solid #94a3b8", background: d.closed ? "#f1f5f9" : d.ferme ? FOND_FERME : isToday(d) ? "#dbeafe" : "#fff", color: d.closed ? "#94a3b8" : undefined }} title={d.ferme ? "Quart fermé par l'ordo ce jour-là" : undefined}>
                 {d.nom.slice(0, 2)}
                 <br />
                 <span className="muted" style={{ fontWeight: 400 }}>{d.num}</span>
+                {d.ferme && (perDay[days.indexOf(d)]?.aReaffecter ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className={`alert-pill ferme noprint${highlight?.iso === d.iso && highlight.type === "ferme" ? " active" : ""}`}
+                    onClick={() => toggleHi(d.iso, "ferme")}
+                    title={`Quart fermé par l'ordo : ${perDay[days.indexOf(d)].aReaffecter} à réaffecter — cliquer pour surligner`}
+                    style={{ verticalAlign: "middle", padding: "0 5px", lineHeight: 1.3, fontSize: 10 }}
+                  >
+                    ⛔ {perDay[days.indexOf(d)].aReaffecter}
+                  </button>
+                )}
                 {/* En ligne avec la date : l'en-tête garde sa hauteur (HEAD_H). */}
-                {!d.closed && peutCopierJour && (
+                {!d.closed && !d.ferme && peutCopierJour && (
                   <button
                     type="button"
                     className="noprint"
@@ -1896,6 +1921,8 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
               const hc = perDay[i].alerts;
               const ov = perDay[i].overCount;
               const cp = perDay[i].coupures;
+              const fe = perDay[i].aReaffecter;
+              const feOn = highlight?.iso === d.iso && highlight.type === "ferme";
               const cpOn = highlight?.iso === d.iso && highlight.type === "coupure";
               const hcOn = highlight?.iso === d.iso && highlight.type === "hc";
               const ovOn = highlight?.iso === d.iso && highlight.type === "over";
@@ -1931,7 +1958,17 @@ ${ecritures.length} case(s) seront écrites (postes et NT)${remplacees ? `, dont
                       {cp}
                     </button>
                   )}
-                  {hc === 0 && ov === 0 && cp === 0 && <span className="muted">·</span>}
+                  {fe > 0 && (
+                    <button
+                      type="button"
+                      className={`alert-pill ferme${feOn ? " active" : ""}`}
+                      onClick={() => toggleHi(d.iso, "ferme")}
+                      title="Quart fermé par l'ordo : personnes à réaffecter — cliquer pour surligner"
+                    >
+                      ⛔ {fe} à réaffecter
+                    </button>
+                  )}
+                  {hc === 0 && ov === 0 && cp === 0 && fe === 0 && <span className="muted">·</span>}
                 </td>
               );
             })}

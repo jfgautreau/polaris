@@ -4,7 +4,7 @@ import { getCurrentProfile } from "@/lib/current-user";
 import { canWritePlacementData, canWriteModule } from "@/lib/permissions";
 import { getQuartsC, getVisiteReglagesC } from "@/lib/refdata";
 import { quartOuDefaut } from "@/lib/quarts";
-import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
+import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE, MSG_QUART_FERME } from "@/lib/placement-helpers";
 import { verifierIdSite } from "@/lib/verifier-site";
 import { alertesVisite } from "@/lib/visites-placement";
 import { enAvance } from "@/lib/en-avance";
@@ -162,6 +162,8 @@ export async function POST(req: NextRequest) {
   // aussi — sinon la personne devient invisible au Placement (poste non dessiné).
   // 422 et non 409 : au Placement, 409 signifie « déjà placé sur un autre quart ».
   if (ctrl.horsCycle) return NextResponse.json({ error: MSG_HORS_CYCLE }, { status: 422 });
+  // Quart fermé par l'ordo ce jour (2026-12-16) : plus de nouveau poste dessus.
+  if (ctrl.quartFerme) return NextResponse.json({ error: MSG_QUART_FERME }, { status: 422 });
   const manquantes = ctrl.manquantes;
 
   // Vue « Par poste » : une absence / un NT / un TP du jour n'est jamais

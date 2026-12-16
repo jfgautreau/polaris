@@ -529,7 +529,23 @@ export default async function PlanningPage({
   for (const d of visible)
     openAllByIso[d.iso] = quartActif(d.iso) ? groupsAll.map((g) => g.ligneId) : [];
 
-  const days = visible.map((d) => ({ iso: d.iso, nom: d.nom, num: d.num, firstOfWeek: d.firstOfWeek, closed: !d.open, wi: d.wi, quart: quartsSemaine[d.wi] }));
+  // Quart FERMÉ par l'ordo (2026-12-16) = ligne jour_quart à actif = false, à
+  // distinguer d'une semaine non initialisée (aucune ligne). La colonne reste alors
+  // visible et saisissable (retirer, déplacer, absence, NT, TP) ; les postes déjà
+  // posés y sont « à réaffecter » ; aucun nouveau poste (openAllByIso vide + refus
+  // serveur dans /cell et /move). La colonne fusionnée « Jour sans production »
+  // ne sert plus qu'à la semaine non initialisée.
+  const fermeParOrdo = (iso: string) => actMap.get(iso) === false;
+  const days = visible.map((d) => ({
+    iso: d.iso,
+    nom: d.nom,
+    num: d.num,
+    firstOfWeek: d.firstOfWeek,
+    closed: !d.open && !fermeParOrdo(d.iso),
+    ferme: !d.open && fermeParOrdo(d.iso),
+    wi: d.wi,
+    quart: quartsSemaine[d.wi],
+  }));
   const visIsos = visible.map((d) => d.iso);
 
   // Perf P5 — VAGUE 3 : lectures bornées aux jours visibles, lancées ensemble.
@@ -1055,7 +1071,9 @@ export default async function PlanningPage({
     const quartLibelle: Record<string, string> = {};
     for (const q of quarts) quartLibelle[q.code] = q.libelle;
     parPoste = {
-      days,
+      // Vue Par poste : un quart fermé par l'ordo reste un jour fermé (la
+      // réaffectation des placés se fait dans la vue Par nom).
+      days: days.map(({ ferme, ...d }) => ({ ...d, closed: d.closed || ferme })),
       weekBlocks,
       todayIso: isoDate(new Date()),
       quart,

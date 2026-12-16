@@ -51,6 +51,11 @@ export default function LegendePlanning() {
               <span style={{ background: "#1d4ed8", color: "#fff", borderRadius: 3, padding: "0 3px", fontSize: 10, marginRight: 6 }}>🕐</span>
               Horaire spécifique (survolez une case placée)
             </li>
+            <li style={{ display: "flex", alignItems: "center" }}>
+              {carre({ background: "#ffedd5", outline: "2px dashed #ea580c", outlineOffset: -2 })}
+              Colonne hachurée = quart fermé par l&apos;ordo : les postes déjà posés sont à réaffecter (pastille ⛔) ; absence, NT
+              ou TP restent possibles, pas de nouveau poste
+            </li>
             <li>Cliquez une pastille de la ligne « Alertes » pour surligner les cases concernées.</li>
             <li>Jour sans production = semaine non initialisée par l&apos;ordonnancement.</li>
             <li>

@@ -3,7 +3,7 @@ import { getServerClient, getAdminClient } from "@/lib/supabase-server";
 import { getCurrentProfile } from "@/lib/current-user";
 import { canWritePlacementData, canWriteModule } from "@/lib/permissions";
 import { getQuartsC, getVisiteReglagesC } from "@/lib/refdata";
-import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE } from "@/lib/placement-helpers";
+import { controlesPlacement, premierNumeroLibre, MSG_HORS_CYCLE, MSG_QUART_FERME } from "@/lib/placement-helpers";
 import { quartOuDefaut } from "@/lib/quarts";
 import { alertesVisite } from "@/lib/visites-placement";
 import { enAvance } from "@/lib/en-avance";
@@ -119,6 +119,8 @@ export async function POST(req: NextRequest) {
   if (ctrl.inactif) return NextResponse.json({ error: ctrl.inactif }, { status: 422 });
   // Cycle du poste (2026-09-28) : jamais de poste sur un quart où il ne tourne pas.
   if (ctrl.horsCycle) return NextResponse.json({ error: MSG_HORS_CYCLE }, { status: 422 });
+  // Quart fermé par l'ordo ce jour (2026-12-16) : plus de nouveau poste dessus.
+  if (ctrl.quartFerme) return NextResponse.json({ error: MSG_QUART_FERME }, { status: 422 });
   const manquantes = ctrl.manquantes;
 
   // Premier numéro de rotation libre : lu après les verdicts, et seulement pour

@@ -24,7 +24,14 @@ export type ControlesPlacement = {
   horsCycle: boolean;
   /** Numéros de rotation du poste (« 12, 15-17 » -> 4 places), [] si aucun. */
   numeros: string[];
+  /** Le quart visé est fermé ce jour-là par l'ordo (`jour_quart.actif = false`). */
+  quartFerme: boolean;
 };
+
+// Quart fermé par l'ordo (2026-12-16) : les personnes déjà placées restent (à
+// réaffecter au Planning), mais on n'y pose plus de nouveau poste. Absence, NT,
+// TP et retrait restent permis (ils ne portent pas de quart).
+export const MSG_QUART_FERME = "Ce quart est fermé ce jour-là par l'ordonnancement : on ne peut plus y placer quelqu'un sur un poste.";
 
 type PersonneLue = {
   id: string;
@@ -69,7 +76,7 @@ export async function controlesPlacement(
     .eq("site_id", siteId)
     .eq("contrat_periode.site_id", siteId);
   if (poste_id) lecturePers = lecturePers.eq("personne_competence.site_id", siteId);
-  const [persRes, posteRes] = await Promise.all([
+  const [persRes, posteRes, jqRes] = await Promise.all([
     lecturePers.maybeSingle<PersonneLue>(),
     poste_id
       ? supabase
@@ -81,6 +88,17 @@ export async function controlesPlacement(
           .eq("poste_quart.site_id", siteId)
           .eq("poste_quart.quart_code", quart ?? "")
           .maybeSingle<PosteLu>()
+      : null,
+    // Activation du quart ce jour (une ligne au plus). Aucune ligne = semaine non
+    // initialisée : pas un refus (le Placement / pré-remplissage s'y fient déjà).
+    poste_id && quart
+      ? supabase
+          .from("jour_quart")
+          .select("actif")
+          .eq("site_id", siteId)
+          .eq("jour", jour)
+          .eq("quart_code", quart)
+          .maybeSingle<{ actif: boolean }>()
       : null,
   ]);
 
@@ -119,6 +137,7 @@ export async function controlesPlacement(
     manquantes,
     horsCycle: (poste?.poste_quart ?? []).some((r) => r.actif === false),
     numeros: parseNumeros(poste?.numero_rotation),
+    quartFerme: jqRes?.data?.actif === false,
   };
 }
 

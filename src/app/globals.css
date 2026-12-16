@@ -968,6 +968,12 @@ select.flat {
   color: #c2410c;
   border-color: #fb923c;
 }
+/* Quart fermé par l'ordo : personnes à réaffecter (Planning, 2026-12-16). */
+.alert-pill.ferme {
+  background: #fff7ed;
+  color: #9a3412;
+  border-color: #fdba74;
+}
 .alert-pill.active {
   box-shadow: 0 0 0 2px currentColor inset;
 }

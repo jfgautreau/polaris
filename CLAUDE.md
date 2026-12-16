@@ -159,8 +159,12 @@ L'historique des décisions est dans git et dans l'en-tête de chaque migration.
   `actifLe(x, iso)` (`src/lib/referentiel-validite.ts`), évalué à aujourd'hui ; `actif` reste
   le coupe-circuit. Masque Planning, Placement, Ordonnancement et Bilans.
 - **Ouverture des lignes (Ordonnancement)** — deux canaux distincts :
-  - `jour_quart` = **visibilité du jour** : absent / inactif ⇒ colonne fermée « Jour sans
-    production — pour l'activer, contacter l'ordo », aucune saisie.
+  - `jour_quart` = **visibilité du jour** : **absent** (semaine non initialisée) ⇒ colonne fermée « Jour sans
+    production — pour l'activer, contacter l'ordo », aucune saisie. **`actif = false`** (quart fermé par l'ordo,
+    2026-12-16) ⇒ au Planning Par nom la colonne reste visible, hachurée et saisissable (retirer, déplacer,
+    absence, NT, TP) ; les postes déjà posés sont « à réaffecter » (fond orange, pointillés), pastille ⛔ dans
+    l'en-tête du jour et la ligne Alertes (surlignage) ; **aucun nouveau poste** : `/cell` et `/move` refusent en
+    422 (`quartFerme` de `controlesPlacement`, `MSG_QUART_FERME`). La vue Par poste le traite encore en jour fermé.
   - `ouverture_quart` = **besoin** : `ouverte = false` ⇒ besoin 0, la ligne **reste visible
     et plaçable** (tuile « X/0 · fermée par ordo »).
   - Fermer un quart / réinitialiser une semaine portant des affectations → 409
