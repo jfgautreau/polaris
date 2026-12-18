@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { moduleWriteGuard } from "@/lib/permissions";
 import { getSemaineType, getSemaineOuverture, typeQuartActif } from "@/lib/semaine-type";
 import { dowMon } from "@/lib/week";
+import { fetchAll } from "@/lib/fetch-all";
 
 // POST /api/ordonnancement/reset-week { isos: string[] }
 // Reinitialise la (ou les) journee(s) selon la semaine type :
@@ -33,24 +34,33 @@ export async function POST(req: NextRequest) {
   // pourrait laisser des personnes sur des lignes qui vont se refermer. Les jours
   // d'absence ne comptent pas.
   // MULTI-SITE : borne par site_id (le service_role bypass la RLS).
-  type ConflitRow = { id: string; personne: { nom: string; prenom: string } | null };
-  const { data: conf, error: eConf } = await supabase
-    .from("placement")
-    .select("id, personne:personne_id(nom, prenom)")
-    .eq("site_id", site_id)
-    .in("jour", isos)
-    .not("poste_id", "is", null)
-    .is("motif_absence_id", null)
-    .returns<ConflitRow[]>();
-  if (eConf) return NextResponse.json({ error: eConf.message }, { status: 403 });
-  if ((conf ?? []).length > 0) {
+  // fetchAll : une semaine chargée dépasse 1000 affectations (troncature muette).
+  type ConflitRow = { personne_id: string; jour: string; personne: { nom: string; prenom: string } | null };
+  let conf: ConflitRow[];
+  try {
+    conf = await fetchAll<ConflitRow>(() =>
+      supabase
+        .from("placement")
+        .select("personne_id, jour, personne:personne_id(nom, prenom)")
+        .eq("site_id", site_id)
+        .in("jour", isos)
+        .not("poste_id", "is", null)
+        .is("motif_absence_id", null)
+        .order("jour")
+        .order("personne_id")
+        .returns<ConflitRow[]>(),
+    );
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : "Lecture des affectations impossible." }, { status: 403 });
+  }
+  if (conf.length > 0) {
     // Proposition A : sans `force`, on renvoie la liste des personnes affectees
     // pour que l'ecran propose « reinitialiser quand meme et retirer », plutot
     // qu'un mur. Les noms sont dedupliques (une personne sur plusieurs jours).
     if (!force) {
       const vus = new Set<string>();
       const affectes: { nom: string; prenom: string }[] = [];
-      for (const r of conf ?? []) {
+      for (const r of conf) {
         const nom = r.personne?.nom ?? "?";
         const prenom = r.personne?.prenom ?? "";
         const cle = `${nom} ${prenom}`;
@@ -62,12 +72,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ conflit: true, affectes }, { status: 409 });
     }
     // Avec `force` : on retire les affectations poste de la semaine (les absences
-    // restent) avant de reinitialiser.
+    // restent) avant de reinitialiser. Par CRITÈRES (mêmes filtres que la lecture),
+    // jamais par liste d'ids : une semaine chargée = 1000+ ids dans l'URL, que
+    // PostgREST rejette en « Bad Request » (2026-12-18, S48 2027).
     const { error: eDel } = await supabase
       .from("placement")
       .delete()
       .eq("site_id", site_id)
-      .in("id", (conf ?? []).map((r) => r.id));
+      .in("jour", isos)
+      .not("poste_id", "is", null)
+      .is("motif_absence_id", null);
     if (eDel) return NextResponse.json({ error: eDel.message }, { status: 403 });
   }
 
