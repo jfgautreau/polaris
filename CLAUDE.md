@@ -471,7 +471,7 @@ Routes `/api/placement/{cell,move,copy,prefill,reset-week}` ; helpers partagés 
   imprimées sous la grille. Sans ligne en base : disposition automatique (`ajusterFeuille`).
   Postes `zone_attente` (CDT) : hors du plan, colonne « À répartir » entre le plan et les noms
   (dépôt et glisser-déposer comme une tuile) ; les PDF suivent seulement « Impr. ».
-- **Ordonnancement** (`src/app/ordonnancement/`) : quinzaine (`?debut=`), sous-colonnes par
+- **Ordonnancement** (`src/app/ordonnancement/`) : quinzaine (`?debut=`), choisie par la même frise que le Planning (`PlanningNav` avec `param="debut"`, `fenetre={2}`, 2026-12-18), sous-colonnes par
   quart tournant, ligne « Activation », lignes par service, Journée à part (activation
   dérivée) ; une ligne ne tournant sur aucun quart posté n'apparaît qu'en Journée.
   `weekDays()` ne pose pas `firstOfWeek` : la page le remet. Semaine type = même trame sur

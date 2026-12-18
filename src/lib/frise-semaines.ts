@@ -38,7 +38,8 @@ export function moisFrise(semaines: SemaineFrise[]): MoisFrise[] {
 }
 
 // Rang de la semaine sous la fenêtre pour un défilement donné, borné pour que les
-// 3 semaines affichées existent toutes dans la frise.
-export function rangSousFenetre(scrollLeft: number, largeur: number, nb: number): number {
-  return Math.max(0, Math.min(nb - 3, Math.round(scrollLeft / largeur)));
+// `fenetre` semaines affichées (3 au Planning, 2 à l'Ordonnancement) existent toutes
+// dans la frise.
+export function rangSousFenetre(scrollLeft: number, largeur: number, nb: number, fenetre = 3): number {
+  return Math.max(0, Math.min(nb - fenetre, Math.round(scrollLeft / largeur)));
 }

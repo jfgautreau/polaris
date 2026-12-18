@@ -26,5 +26,7 @@ describe("frise des semaines", () => {
     expect(rangSousFenetre(44 * 4 + 20, 44, 10)).toBe(4);
     expect(rangSousFenetre(44 * 4 + 23, 44, 10)).toBe(5);
     expect(rangSousFenetre(44 * 50, 44, 10)).toBe(7);
+    // Fenêtre de 2 semaines (Ordonnancement) : la dernière place est la 8e.
+    expect(rangSousFenetre(44 * 50, 44, 10, 2)).toBe(8);
   });
 });

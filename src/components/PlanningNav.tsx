@@ -19,14 +19,24 @@ const ATTENTE_MOLETTE = 350;
 // une frise continue de semaines qu'on fait glisser (souris, molette, ← →) sous une
 // fenêtre fixe de 3 semaines. Ce qui est dans la fenêtre = S, S+1, S+2 du Planning.
 // Un clic sur une semaine l'amène en première position.
+// Réutilisée par l'Ordonnancement (2026-12-18) : `fenetre` = 2 semaines, paramètre
+// d'URL `debut` au lieu de `semaine`.
+// Cadre visible : 13 semaines ; la fenêtre est centrée, le reste en marge de la piste.
+const VISIBLES = 13;
 export default function PlanningNav({
   base,
   semaine,
   extra = {},
+  param = "semaine",
+  fenetre = 3,
 }: {
   base: string;
   semaine: string;
   extra?: Record<string, string>;
+  /** Paramètre d'URL portant le lundi affiché en premier. */
+  param?: string;
+  /** Nombre de semaines sous la fenêtre (affichées à l'écran). */
+  fenetre?: number;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -54,7 +64,7 @@ export default function PlanningNav({
   const naviguer = (i: number) => {
     const w = semaines[i];
     if (!w || w.iso === centreIso) return;
-    const p = new URLSearchParams({ ...extra, semaine: w.iso });
+    const p = new URLSearchParams({ ...extra, [param]: w.iso });
     start(() => router.push(`${base}?${p.toString()}`));
   };
   // Dernière version de naviguer, pour l'écouteur de molette posé une seule fois.
@@ -64,7 +74,7 @@ export default function PlanningNav({
   const placer = (i: number, doux: boolean) => {
     const el = friseRef.current;
     if (!el) return;
-    const r = Math.max(0, Math.min(semaines.length - 3, i));
+    const r = Math.max(0, Math.min(semaines.length - fenetre, i));
     el.scrollTo({ left: r * W, behavior: doux ? "smooth" : "auto" });
     setRang(r);
     return r;
@@ -89,13 +99,13 @@ export default function PlanningNav({
       while (m.acc >= CRAN) { pas++; m.acc -= CRAN; }
       while (m.acc <= -CRAN) { pas--; m.acc += CRAN; }
       if (pas !== 0) {
-        el.scrollLeft = (rangSousFenetre(el.scrollLeft, W, nb) + pas) * W;
-        setRang(rangSousFenetre(el.scrollLeft, W, nb));
+        el.scrollLeft = (rangSousFenetre(el.scrollLeft, W, nb, fenetre) + pas) * W;
+        setRang(rangSousFenetre(el.scrollLeft, W, nb, fenetre));
       }
       window.clearTimeout(m.timer);
       m.timer = window.setTimeout(() => {
         m.acc = 0;
-        const r = rangSousFenetre(el.scrollLeft, W, nb);
+        const r = rangSousFenetre(el.scrollLeft, W, nb, fenetre);
         el.scrollTo({ left: r * W, behavior: "smooth" });
         naviguerRef.current(r);
       }, ATTENTE_MOLETTE);
@@ -105,7 +115,7 @@ export default function PlanningNav({
       el.removeEventListener("wheel", onWheel);
       window.clearTimeout(molette.current.timer);
     };
-  }, [semaines]);
+  }, [semaines, fenetre]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -125,7 +135,7 @@ export default function PlanningNav({
     }
     if (g.bouge) {
       el.scrollLeft = g.s0 - dx;
-      setRang(rangSousFenetre(el.scrollLeft, W, semaines.length));
+      setRang(rangSousFenetre(el.scrollLeft, W, semaines.length, fenetre));
     }
   };
   const finGeste = () => {
@@ -134,7 +144,7 @@ export default function PlanningNav({
     if (!g.actif) return;
     g.actif = false;
     setDrag(false);
-    if (g.bouge && el) allerA(rangSousFenetre(el.scrollLeft, W, semaines.length));
+    if (g.bouge && el) allerA(rangSousFenetre(el.scrollLeft, W, semaines.length, fenetre));
   };
   const onClickSemaine = (i: number) => {
     if (geste.current.bouge) {
@@ -151,7 +161,7 @@ export default function PlanningNav({
   };
 
   const premiere = semaines[rang];
-  const derniere = semaines[rang + 2];
+  const derniere = semaines[rang + fenetre - 1];
 
   return (
     <div className={s.nav} style={{ opacity: pending ? 0.6 : 1, transition: "opacity .1s" }}>
@@ -167,7 +177,7 @@ export default function PlanningNav({
           onPointerCancel={finGeste}
           onKeyDown={onKeyDown}
         >
-          <div className={s.piste}>
+          <div className={s.piste} style={{ padding: `0 ${((VISIBLES - fenetre) * W) / 2}px` }}>
             <div className={s.mois}>
               {mois.map((m) => (
                 <div key={m.cle} className={m.janvier ? s.annee : undefined} style={{ width: m.nb * W }}>
@@ -188,7 +198,7 @@ export default function PlanningNav({
             </div>
           </div>
         </div>
-        <div className={s.fenetre} aria-hidden />
+        <div className={s.fenetre} style={{ width: fenetre * W }} aria-hidden />
       </div>
       <div className={s.barre}>
         <button type="button" className={s.fleche} onClick={() => allerA(rang - 1)} title="Semaine précédente">
@@ -198,7 +208,7 @@ export default function PlanningNav({
           type="button"
           className={s.auj}
           onClick={() => {
-            const p = new URLSearchParams({ ...extra, semaine: todayMonday });
+            const p = new URLSearchParams({ ...extra, [param]: todayMonday });
             if (iToday >= 0) placer(iToday, true);
             if (todayMonday !== centreIso) start(() => router.push(`${base}?${p.toString()}`));
           }}

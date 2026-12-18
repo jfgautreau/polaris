@@ -1,5 +1,6 @@
 /* Frise des semaines du Planning (2026-12-15) : une bande continue qu'on fait
-   glisser sous une fenetre fixe de 3 semaines (S, S+1, S+2). */
+   glisser sous une fenetre fixe de 3 semaines (S, S+1, S+2) — 2 a l'Ordonnancement.
+   Largeur de la fenetre et marges de la piste : posees en ligne par le composant. */
 .nav {
   display: flex;
   flex-direction: column;

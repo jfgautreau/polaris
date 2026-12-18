@@ -10,7 +10,7 @@ import { chargerPosteQuart, tourneSurQuart, effectifSurQuart } from "@/lib/poste
 import { cleObjectif } from "@/lib/objectif-operateurs";
 import { chargerValidites, actifLe } from "@/lib/referentiel-validite";
 import OrdoGrid from "./OrdoGrid";
-import OrdoQuinzaineNav from "./OrdoQuinzaineNav";
+import PlanningNav from "@/components/PlanningNav";
 
 type Ligne = {
   id: string;
@@ -155,8 +155,6 @@ export default async function OrdonnancementPage({
     }))
     .filter((l) => l.quarts.length > 0);
 
-  const todayMonday = isoDate(mondayOf());
-
   return (
     <>
       <div className="pagecol">
@@ -170,7 +168,10 @@ export default async function OrdonnancementPage({
             </Link>
           </div>
         </div>
-        <OrdoQuinzaineNav base="/ordonnancement" debut={startIso} todayMonday={todayMonday} days={days} />
+        {/* Même frise que le Planning (2026-12-18), fenêtre de 2 semaines (la quinzaine). */}
+        <div style={{ marginTop: 6, marginBottom: 10 }}>
+          <PlanningNav base="/ordonnancement" semaine={startIso} param="debut" fenetre={2} />
+        </div>
         </div>
 
         <OrdoGrid
