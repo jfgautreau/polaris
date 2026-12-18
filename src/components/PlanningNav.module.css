@@ -158,6 +158,15 @@
   margin-left: 6px;
   white-space: nowrap;
 }
+
+/* Plage hors de l'année en cours : pastille orange, pour ne pas se tromper d'année
+   après une molette rapide. */
+.autreAnnee {
+  color: #9a3412;
+  background: #ffedd5;
+  border-radius: 6px;
+  padding: 2px 8px;
+}
 .aide {
   font-size: 12px;
   color: var(--muted);

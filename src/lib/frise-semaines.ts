@@ -4,7 +4,8 @@ import { addDays, isoDate, isoWeekNumber } from "@/lib/week";
 
 export const MOIS_COURTS = ["Janv", "Févr", "Mars", "Avr", "Mai", "Juin", "Juil", "Août", "Sept", "Oct", "Nov", "Déc"];
 
-export type SemaineFrise = { iso: string; num: number; date: string };
+// `annee` = année ISO de la semaine (celle de son jeudi) : S53 2026 finit le 3 janvier 2027.
+export type SemaineFrise = { iso: string; num: number; date: string; annee: number };
 export type MoisFrise = { cle: string; libelle: string; nb: number; janvier: boolean };
 
 // Semaines de la frise : `avant` semaines avant le lundi pivot, `apres` après.
@@ -16,6 +17,7 @@ export function semainesFrise(lundi: Date, avant: number, apres: number): Semain
       iso: isoDate(m),
       num: isoWeekNumber(m),
       date: `${String(m.getDate()).padStart(2, "0")}/${String(m.getMonth() + 1).padStart(2, "0")}`,
+      annee: addDays(m, 3).getFullYear(),
     });
   }
   return out;
@@ -42,4 +44,13 @@ export function moisFrise(semaines: SemaineFrise[]): MoisFrise[] {
 // dans la frise.
 export function rangSousFenetre(scrollLeft: number, largeur: number, nb: number, fenetre = 3): number {
   return Math.max(0, Math.min(nb - fenetre, Math.round(scrollLeft / largeur)));
+}
+
+// Plage affichée sous la frise (2026-12-18) : les numéros de semaine se répètent
+// d'une année à l'autre, l'année est donc toujours écrite — une fois si la plage
+// tient dans une année (« S10 → S12 2027 »), deux fois sinon (« S52 2026 → S01 2027 »).
+export function libellePlage(premiere: SemaineFrise, derniere: SemaineFrise): string {
+  return premiere.annee === derniere.annee
+    ? `S${premiere.num} → S${derniere.num} ${derniere.annee}`
+    : `S${premiere.num} ${premiere.annee} → S${derniere.num} ${derniere.annee}`;
 }

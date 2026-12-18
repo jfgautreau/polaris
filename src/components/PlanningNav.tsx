@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { parseMonday, isoDate, mondayOf } from "@/lib/week";
-import { moisFrise, rangSousFenetre, semainesFrise } from "@/lib/frise-semaines";
+import { libellePlage, moisFrise, rangSousFenetre, semainesFrise } from "@/lib/frise-semaines";
 import s from "./PlanningNav.module.css";
 
 // Largeur d'une semaine dans la frise (px) et étendue de part et d'autre de la
@@ -162,6 +162,8 @@ export default function PlanningNav({
 
   const premiere = semaines[rang];
   const derniere = semaines[rang + fenetre - 1];
+  const anneeCourante = semaines[iToday]?.annee ?? new Date().getFullYear();
+  const autreAnnee = !!premiere && !!derniere && (premiere.annee !== anneeCourante || derniere.annee !== anneeCourante);
 
   return (
     <div className={s.nav} style={{ opacity: pending ? 0.6 : 1, transition: "opacity .1s" }}>
@@ -221,8 +223,11 @@ export default function PlanningNav({
           &rsaquo;
         </button>
         {premiere && derniere && (
-          <span className={s.plage}>
-            S{premiere.num} → S{derniere.num}
+          <span
+            className={autreAnnee ? `${s.plage} ${s.autreAnnee}` : s.plage}
+            title={autreAnnee ? "Autre année que l'année en cours" : undefined}
+          >
+            {libellePlage(premiere, derniere)}
           </span>
         )}
         <span className={s.aide}>glisser · molette · ← →</span>
