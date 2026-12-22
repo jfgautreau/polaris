@@ -15,6 +15,7 @@ import { planRecopie, compteRendu, estPoste, estRecopiable, estAbsence, type Cas
 import { postesProposes, type OptionPosteFormation } from "@/lib/formation-poste";
 import { finSuggeree } from "@/lib/pendule-fin";
 import LegendePlanning from "./LegendePlanning";
+import PopoverHoraire from "./PopoverHoraire";
 import { CHANGEMENT_QUART_VIDE, optionsQuart, type ChangementQuart } from "@/lib/changement-quart";
 import { defautsAvecVoisins, hmDe, jourLong, periode, phraseCoupure, type DefautCoupure, type Periode, type VoisinsCoupure } from "@/lib/coupure";
 
@@ -577,7 +578,7 @@ const LignePlanning = memo(function LignePlanning({
                     e && <span className="horx has" title={`Horaire spécifique : ${excLabel(e, std)}`}>🕐</span>
                   )}
                   {excAtIso === d.iso && (
-                    <div className="exc-pop" onClick={(ev) => ev.stopPropagation()}>
+                    <PopoverHoraire onClose={actions.fermerHoraire}>
                       {/* Croix de fermeture en haut à droite de la fenêtre. */}
                       <button
                         type="button"
@@ -655,7 +656,7 @@ const LignePlanning = memo(function LignePlanning({
                           <button type="button" className="btn-sm btn-ghost" style={{ padding: "2px 8px" }} onClick={() => actions.effacerHoraire(pers.id, d.iso)}>Effacer</button>
                         )}
                       </div>
-                    </div>
+                    </PopoverHoraire>
                   )}
                 </>
               );

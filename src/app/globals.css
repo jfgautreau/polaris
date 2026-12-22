@@ -903,12 +903,11 @@ select.flat {
   display: inline-flex;
   opacity: 1;
 }
-/* Popover d'edition de l'horaire specifique. */
+/* Popover d'edition de l'horaire specifique : portail dans <body>, position
+   fixe calculee par PopoverHoraire (au-dessus des en-tetes figes et de la grille). */
 .exc-pop {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 40;
+  position: fixed;
+  z-index: 1000;
   width: 220px;
   background: #fff;
   border: 1px solid var(--border);
